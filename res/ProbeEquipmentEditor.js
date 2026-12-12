@@ -6,6 +6,7 @@ function ProbeEquipmentEditor(root,onError)
 {
     const oGeometry=new ImageAnnotations(),oFiles=new DiagnosticFiles();
     let draft=null,epoch=0,focus=null,selectedImage=null;
+    const pendingUploads=new Set();
     const el=(tag,parent,label)=>{const n=document.createElement(tag);if(label!==undefined)n.textContent=label;parent.appendChild(n);return n;};
     const button=(p,label,fn)=>{const b=el("button",p,label);b.type="button";b.onclick=async()=>{try{await fn();}catch(e){onError(e.message);}};return b;};
     const field=(p,label,value,fn,type="text")=>{const l=el("label",p,label),i=el("input",l);i.type=type;i.value=value??"";i.onchange=()=>fn(type==="number"?Number(i.value):i.value);return i;};
@@ -34,7 +35,8 @@ function ProbeEquipmentEditor(root,onError)
     }
     async function upload(file,id,view)
     {
-        const start=epoch,data=await oFiles.readPhoto(file);await decode(data);if(start!==epoch)return;
+        const target=draft,data=await oFiles.readPhoto(file);await decode(data);
+        if(target!==draft)throw new Error("Equipment selection changed during upload");
         const old=draft.images.find(i=>i.id===id);
         if(old)
         {
@@ -52,7 +54,13 @@ function ProbeEquipmentEditor(root,onError)
     function imagePicker(p,label,id,view)
     {
         const i=el("input",p);i.type="file";i.accept="image/png,image/jpeg,image/webp";i.hidden=true;
-        i.onchange=async()=>{try{if(i.files[0])await upload(i.files[0],id,view);}catch(e){onError(e.message);}finally{i.value="";}};
+        i.onchange=async()=>{
+            if(!i.files[0])return;
+            const task=upload(i.files[0],id,view);
+            pendingUploads.add(task);
+            try{await task;}catch(e){onError(e.message);}
+            finally{pendingUploads.delete(task);i.value="";}
+        };
         button(p,label,()=>i.click());
     }
     function render()
@@ -192,6 +200,7 @@ function ProbeEquipmentEditor(root,onError)
         draft=category==="passive-probe"?clone({images:item?.images??[],annotations:item?.annotations??[],configurationOptions:item?.configurationOptions??[],configurations:item?.configurations??[],...(item?.overviewImageId?{overviewImageId:item.overviewImageId}:{}),...(item?.extensions?{extensions:item.extensions}:{}),category}):null;
         render();
     };
+    this.waitForUploads=async()=>{while(pendingUploads.size)await Promise.all([...pendingUploads]);};
     this.details=()=>{if(!draft)return {};const value=clone(draft);delete value.category;return value;};
     this.validatePhotos=async item=>{
         for(const photo of item.images??[]){const img=await decode(photo.data);for(const a of (item.annotations??[]).filter(a=>a.imageId===photo.id&&a.shape==="circle"))oGeometry.circle(a,img.naturalWidth,img.naturalHeight);}
