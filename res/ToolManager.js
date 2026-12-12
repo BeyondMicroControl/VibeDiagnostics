@@ -9,6 +9,7 @@ function ToolManager()
     let selectedId = null;
     let specFields = {};
     let selectedItem = null;
+    let busy = false;
     const oProbe = new ProbeEquipmentEditor($("probeEditor"),message=>status(message));
 
     function status(message) { $("status").textContent = message; }
@@ -38,7 +39,7 @@ function ToolManager()
         for (const key of fields)$(key).value = item?.[key] || "";
         renderSpecs(item?.specifications);
         oProbe.load(item,$("category").value);
-        $("exportEquipment").disabled = !selectedId;
+        $("exportEquipment").disabled = false;
         $("removeTool").disabled = !selectedId;
         renderList();
     }
@@ -74,30 +75,70 @@ function ToolManager()
         $("removeTool").disabled = true;
         status("Reference template loaded. Review the actual equipment and save to add it.");
     };
-    $("saveTool").onclick = async() =>
+    function hasEquipmentDraft(details)
     {
+        return Boolean(selectedItem || selectedId || fields.some(key=>$(key).value.trim()) ||
+            Object.values(specFields).some(input=>input.value.trim()) ||
+            ["images","annotations","configurationOptions","configurations"].some(key=>details[key]?.length));
+    }
+
+    async function saveEquipment(asInventory)
+    {
+        if(busy)return;
+        busy=true;
+        const main=document.querySelector("main");
+        main.inert=true;
         try
         {
-            const id = selectedId || diagnosticId("T",oInventory.items);
-            const category=$("category").value;
-            if(selectedItem && selectedItem.category!==category && !confirm("Change equipment type? Its existing type-specific configuration will be removed."))return;
-            const entry = {id,category,specifications:{},...(selectedItem?.category===category?validateEquipmentDetails(selectedItem):{}),...oProbe.details()};
-            if(category==="passive-probe" && !Object.hasOwn(oProbe.details(),"overviewImageId"))delete entry.overviewImageId;
-            for (const key of fields)entry[key] = $(key).value;
-            for (const [key,input] of Object.entries(specFields))entry.specifications[key] = input.value;
-            const oCandidate = new ToolInventory();
-            for (const item of oInventory.items)
+            status("Validating equipment and photographs…");
+            await oProbe.waitForUploads();
+            const details=oProbe.details();
+            let item=null;
+            let candidate=oInventory;
+            if(!asInventory || hasEquipmentDraft(details))
             {
-                if (item.id !== id)oCandidate.add(item);
+                const id=selectedId || diagnosticId("T",oInventory.items);
+                const category=$("category").value;
+                if(selectedItem && selectedItem.category!==category &&
+                    !confirm("Change equipment type? Its existing type-specific configuration will be removed."))
+                {
+                    status("Save cancelled. Edits remain in the editor.");
+                    return;
+                }
+                const sameType=selectedItem?.category===category;
+                const entry={id,category,specifications:{...(sameType?selectedItem.specifications:{})},
+                    ...(sameType?validateEquipmentDetails(selectedItem):{}),...details};
+                if(category==="passive-probe" && !Object.hasOwn(details,"overviewImageId"))delete entry.overviewImageId;
+                for(const key of fields)entry[key]=$(key).value;
+                for(const [key,input] of Object.entries(specFields))entry.specifications[key]=input.value;
+                candidate=new ToolInventory();
+                for(const previous of oInventory.items)
+                    if(previous.id!==id)candidate.add(previous);
+                item=candidate.add(entry);
+                await oProbe.validatePhotos(item);
             }
-            const item = oCandidate.add(entry);
-            await oProbe.validatePhotos(item);
-            oInventory.items = oCandidate.items;
-            select(item);
-            status("Equipment saved in memory. Export the inventory to retain it.");
+            const data=asInventory?candidate.export():{schema:"vibediagnostics.equipment.v1",item};
+            const filename=asInventory?"equipment-inventory.json":item.id+".json";
+            const content=JSON.stringify(data,null,2);
+            if(new Blob([content]).size>64000000)throw new Error("JSON exceeds the 64 MB import limit; reduce image sizes before saving");
+            // Serialize the validated current draft, never the previous saved item.
+            oFiles.download(filename,content);
+            oInventory.items=candidate.items;
+            if(item)
+            {
+                selectedId=item.id;
+                selectedItem=item;
+                $("removeTool").disabled=false;
+                renderList();
+            }
+            status("Download requested: "+filename+
+                (item?" ("+(item.images?.length??0)+" images, "+(item.annotations?.length??0)+" annotations)":"")+
+                ". Save/replace the JSON file on disk. Current edits are retained in memory.");
         }
-        catch (error) { status(error.message); }
-    };
+        catch(error){status("Not saved: "+error.message+". Current edits remain in the editor.");}
+        finally{main.inert=false;busy=false;}
+    }
+    $("saveTool").onclick = () => saveEquipment(false);
     $("removeTool").onclick = () =>
     {
         if (selectedId && confirm("Remove this equipment from the inventory?"))
@@ -146,12 +187,8 @@ function ToolManager()
         catch(error){status(error.message);}
         finally{$("equipmentFile").value="";}
     };
-    $("exportEquipment").onclick = () =>
-    {
-        const item=oInventory.items.find(i=>i.id===selectedId);
-        if(item)oFiles.download(item.id+".json",JSON.stringify({schema:"vibediagnostics.equipment.v1",item},null,2));
-    };
-    $("exportInventory").onclick = () => oFiles.download("equipment-inventory.json",JSON.stringify(oInventory.export(),null,2));
+    $("exportEquipment").onclick = () => saveEquipment(false);
+    $("exportInventory").onclick = () => saveEquipment(true);
     select(null);
 }
 

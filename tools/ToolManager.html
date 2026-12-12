@@ -12,7 +12,7 @@
 <main>
 <section>
 <div class="buttons"><button id="newTool">New equipment</button><button id="rigolTemplate" class="secondary">Add Rigol reference template</button><button id="importEquipment" class="secondary">Import equipment</button><input id="equipmentFile" type="file" accept=".json,application/json" hidden><button id="importInventory" class="secondary">Import inventory</button><button id="exportInventory" class="secondary">Save inventory JSON</button><input id="inventoryFile" type="file" accept=".json,application/json" hidden></div>
-<p class="hint">Record what is actually available and its verified limits. Blank specifications mean unknown, not unlimited. Save the JSON explicitly in the project’s local data/ directory; no server or cross-file browser storage is required.</p>
+<p class="hint">Record what is actually available and its verified limits. Blank specifications mean unknown, not unlimited. Save equipment downloads the complete current equipment JSON. Save inventory JSON includes the current editor changes. Save or replace the downloaded file in data/; no server or cross-file browser storage is required.</p>
 <p id="status" class="tool-status" role="status"></p>
 </section>
 <div class="tool-grid">
@@ -32,7 +32,7 @@
 <label class="wide">Notes and limitations<textarea id="notes" rows="3"></textarea></label>
 </div>
 <div id="probeEditor" hidden></div>
-<div class="buttons"><button id="exportEquipment" class="secondary">Export equipment JSON</button><button id="saveTool">Save equipment</button><button id="removeTool" class="secondary">Remove equipment</button></div>
+<div class="buttons"><button id="exportEquipment" class="secondary">Export equipment JSON</button><button id="saveTool">Save equipment JSON</button><button id="removeTool" class="secondary">Remove equipment</button></div>
 </section>
 </div>
 <section class="tool-notice">An inventory is not a safety certification. Verify the actual tool, probe, common-mode rating, input range, insulation, CAT rating and ground reference before connecting to a circuit.</section>

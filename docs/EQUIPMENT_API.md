@@ -1,6 +1,6 @@
 # Equipment API — probe editor initial implementation
 
-Individual file: `{"schema":"vibediagnostics.equipment.v1","item":{...}}`. Inventory uses the existing `oscilloscope.inventory.v1` for legacy entries and `vibediagnostics.inventory.v2` when extended equipment is present. Both are readable. The canonical type is `category`; passive probes use `passive-probe`. Physical instances have distinct stable IDs. Import equipment validates before mutation, offers replace/copy on duplicate IDs and does not replace other entries. Export equipment exports the last saved item.
+Individual file: `{"schema":"vibediagnostics.equipment.v1","item":{...}}`. Inventory uses the existing `oscilloscope.inventory.v1` for legacy entries and `vibediagnostics.inventory.v2` when extended equipment is present. Both are readable. The canonical type is `category`; passive probes use `passive-probe`. Physical instances have distinct stable IDs. Import equipment validates before mutation, offers replace/copy on duplicate IDs and does not replace other entries. Save equipment and Export equipment both validate and download the current editor draft, including embedded images and annotations. Save inventory includes the current draft.
 
 See [PVP2350 example](../data/equipment/rigol-pvp2350.json). It is a manufacturer reference, not a physical verification. The supplied photo is linked in the notes only; upload actual overview and close-up images in the editor.
 
@@ -11,4 +11,4 @@ See [PVP2350 example](../data/equipment/rigol-pvp2350.json). It is a manufacture
 - `extensions`: optional namespaced inert metadata, preserved by import/export.
 - Existing sessions remain readable; the v2 inventory reader preserves the extended fields. Structured session setups, automated focus, complete shared PCB circle rendering/editor and v3 session schema are follow-up work. No commands are executed from equipment data.
 
-All image links are item-local IDs. Unknown ratings remain unknown. User verifies actual configuration and electrical safety before measurements. Save equipment commits the draft to memory; export equipment/inventory persists to disk. Inventory import replaces the full inventory after confirmation.
+All image links are item-local IDs. Unknown ratings remain unknown. User verifies actual configuration and electrical safety before measurements. All save/export actions wait for active photo uploads, validate the current draft, and request a download; the user saves or replaces the file on disk. A validation failure leaves the editor unchanged and prevents stale exports. Successful saves report image and annotation counts. Inventory import replaces the full inventory after confirmation.
