@@ -503,6 +503,7 @@ function RigolDS1000Z(scpi)
         return {
             "channels": [1,2],
             "waveform": true,
+            "frozenCapture": true,
             "waveformDescription": "NORMAL mode · 1200 display samples maximum · single-channel snapshot.",
             "screenshotFormats": ["PNG","BMP"],
             "liveScreenshot": true,
@@ -534,6 +535,11 @@ function RigolDS1000Z(scpi)
     this.run = function() { return this.scpi.execute(":RUN"); };
     this.stop = function() { return this.scpi.execute(":STOP"); };
     this.single = function() { return this.scpi.execute(":SING"); };
+
+    this.isChannelEnabled = async function(channel)
+    {
+        return readBool(channelPrefix(channel)+":DISP?");
+    };
 
     this.getWaveform = function(channel) { return this.waveform(channel); };
 

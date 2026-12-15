@@ -24,6 +24,7 @@ function WaveformView(canvas,info)
     this.info = info;
     this.wave = null;
     this.zoom = 1;
+    this.verticalZoom = 1;
     this.center = .5;
     this.cursor = null;
     this.observer = new ResizeObserver(() => this.draw());
@@ -44,14 +45,16 @@ function WaveformView(canvas,info)
     {
         this.wave = w;
         this.zoom = 1;
+        this.verticalZoom = 1;
         this.center = .5;
         this.draw();
     };
 
-    this.setView = function(zoom,center)
+    this.setView = function(zoom,center,verticalZoom = this.verticalZoom)
     {
         this.zoom = zoom;
         this.center = center;
+        this.verticalZoom = verticalZoom;
         this.draw();
     };
 
@@ -78,7 +81,7 @@ function WaveformView(canvas,info)
             return;
         }
         const n = w.time.length,span = Math.max(1,Math.min(n-1,Math.round((n-1)/this.zoom))),start = Math.max(0,Math.min(n-1-span,Math.round(this.center*(n-1)-span/2))),end = Math.min(n-1,start+span);
-        const s = statistics(w),pad = Math.max((s.max-s.min)*.12,(w.voltageResolution || 0.000001)*4),lo = s.min-pad,hi = s.max+pad;
+        const s = statistics(w),pad = Math.max((s.max-s.min)*.12,(w.voltageResolution || 0.000001)*4),middle = (s.min+s.max)/2,half = ((s.max-s.min)/2+pad)/this.verticalZoom,lo = middle-half,hi = middle+half;
         const x = i => left+(i-start)/Math.max(1,end-start)*(right-left),y = v => bottom-(v-lo)/(hi-lo)*(bottom-top);
         g.font = "11px ui-monospace, monospace";
         g.textBaseline = "middle";

@@ -9,7 +9,7 @@ test("classic scripts are explicitly loaded in dependency order", function()
     const root = path.join(__dirname, "..");
     const html = fs.readFileSync(path.join(root, "tools", "Oscilloscope.html"), "utf8");
     const scripts = Array.from(html.matchAll(/<script src="([^"]+)"><\/script>/g), m => m[1]);
-    assert.deepEqual(scripts, ["../res/USBTMC.js", "../res/SCPI.js", "../res/Waveform.js", "../res/InstrumentRegistry.js", "../res/Rigol_DS1000Z.js", "../res/LiveRefresh.js", "../res/StudioURL.js", "../res/Studio.js"]);
+    assert.deepEqual(scripts, ["../res/USBTMC.js", "../res/SCPI.js", "../res/Waveform.js", "../res/InstrumentRegistry.js", "../res/Rigol_DS1000Z.js", "../res/LiveRefresh.js", "../res/StudioURL.js", "../res/MeasurementCapture.js", "../res/Studio.js"]);
     assert.doesNotMatch(html, /type=["']module["']/);
     for (const script of scripts)
     {

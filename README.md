@@ -161,3 +161,10 @@ Direct file write-back is optional via the browser File System Access API after 
 Small URI requests using name, step, script, channel and interval remain supported; they stage a minimal storyboard or scope console request, not a full photo-based session. No commands execute automatically. Scope results are attached manually in this increment; automatic result capture remains future work. No backend or external runtime dependencies.
 
 See [diagnostic roadmap](docs/DIAGNOSTIC_ROADMAP.md).
+
+
+### Unified measurement capture and hands-free operation (v0.4.1 preview)
+
+The scope console now has one Capture / acquire operation: stop the instrument, confirm STOP, read every enabled channel sequentially and optionally obtain a PNG. It stays stopped after capture. Both channel CSVs, the frozen display PNG and one labelled JSON measurement bundle are available independently. Live display preview remains separate from the saved evidence. This does not claim hardware-synchronized sampling or deep-memory acquisition.
+
+For hands-free probing, arm a 10-second (configurable) timer or enable local voice recognition if the browser provides it and its English language pack is already installed. No cloud fallback. Voice commands cover capture, labelling, channel selection and scale changes; choose physical scope or captured-plot zoom. See [CAPTURE_API.md](docs/CAPTURE_API.md) for the file contract, limitations and supported commands. The instrument display and numerical plot now sit side by side, with the SCPI script and logs below them.

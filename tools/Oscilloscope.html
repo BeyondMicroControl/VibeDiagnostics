@@ -5,47 +5,22 @@
 <header><div><h1>Oscilloscope console <small>0.4.0</small></h1><p>BeyondMicroControl / WebUSB instrument console</p></div><nav><a href="../index.html">Return to test bench</a></nav><div id="status" role="status">Disconnected</div></header>
 <main>
 <section class="connection"><div><strong id="identity">No instrument</strong><p><span id="driverStatus">USBTMC · direct browser connection</span></p></div><div class="buttons"><button id="connect">Connect USB</button><button id="disconnect" class="secondary">Disconnect</button></div></section>
-<section class="instrument-panel">
-    <div class="sectionhead">
-        <h2>Instrument display</h2>
-        <div class="buttons">
-            <button id="liveToggle" aria-pressed="false" disabled>Start live refresh</button>
-            <label for="liveInterval">Refresh interval</label>
-            <select id="liveInterval">
-                <option value="250">250 ms</option>
-                <option value="500">500 ms</option>
-                <option value="1000" selected>1 s</option>
-                <option value="2000">2 s</option>
-                <option value="5000">5 s</option>
-            </select>
-        </div>
-    </div>
-    <div class="instrument-layout">
-        <div class="instrument-screen">
-            <img id="screen" alt="Captured oscilloscope screen" hidden>
-            <div id="screenPlaceholder">Connect the instrument and capture its display.</div>
-        </div>
-        <div class="instrument-controls">
-            <h3>Acquisition</h3>
-            <div class="acquisition-buttons">
-                <button id="scopeRun" class="secondary" data-connected data-acquisition="run">Run</button>
-                <button id="scopeStop" class="secondary" data-connected data-acquisition="stop">Stop</button>
-                <button id="scopeSingle" class="secondary" data-connected data-acquisition="single">Single</button>
-            </div>
-            <p class="hint">These controls operate the physical scope. Pausing live refresh does not stop acquisition.</p>
-            <h3>Capture &amp; export</h3>
-            <div class="buttons">
-                <button id="capture" data-connected data-format="PNG">Capture PNG</button>
-                <button id="captureBMP" class="secondary" data-connected data-format="BMP">Capture BMP</button>
-                <a id="savePNG" class="linkbutton" download="oscilloscope-screen.png" hidden>Download PNG</a>
-                <button id="saveRaw" class="secondary" hidden>Download raw capture</button>
-            </div>
-            <p id="liveStatus" class="hint" role="status">Live refresh off</p>
-            <p id="screenStatus" class="hint" role="status">No capture yet.</p>
-        </div>
-    </div>
-    <p class="hint">Native screenshot refresh; actual speed depends on instrument rendering and USB transfer time. Controls and scripts share the same USB connection. Physical probe settings and safe grounding remain manual.</p>
+<section class="capture-toolbar">
+<div class="buttons"><label for="measurementLabel">Measurement</label><input id="measurementLabel" value="M01" maxlength="40"><button id="nextLabel" class="secondary">Next ID</button><button id="capture" data-connected data-frozen>Capture / acquire</button><button id="bundle" class="secondary" disabled>Download JSON</button><label class="capture-check"><input id="includePNG" type="checkbox" checked> Include PNG</label></div>
+<div class="buttons"><button id="timedCapture" class="secondary" data-connected data-frozen>Timed capture</button><input id="timerSeconds" type="number" min="1" max="120" step="1" value="10" aria-label="Countdown seconds"><span>s</span><button id="cancelTimer" class="secondary" disabled>Cancel timer</button><strong id="countdown" role="status"></strong><button id="voiceToggle" class="secondary" aria-pressed="false">Enable local voice</button><label for="zoomTarget">Voice zoom</label><select id="zoomTarget"><option value="scope">Physical scope</option><option value="plot">Captured plot</option></select><span id="voiceStatus" class="hint">Voice off</span></div>
+<p id="captureStatus" role="status" class="hint">Capture stops the scope and reads enabled channels. Press Run to resume.</p>
+<div class="buttons"><button id="saveCapturePNG" class="secondary" disabled>PNG</button><button id="csv1" class="secondary" disabled>CH1 CSV</button><button id="csv2" class="secondary" disabled>CH2 CSV</button></div>
 </section>
+<div class="capture-grid">
+<section class="instrument-panel">
+<div class="sectionhead"><h2>Instrument display</h2><div class="buttons"><button id="liveToggle" aria-pressed="false" disabled>Start live refresh</button><select id="liveInterval" aria-label="Refresh interval"><option value="250">250 ms</option><option value="500">500 ms</option><option value="1000" selected>1 s</option><option value="2000">2 s</option><option value="5000">5 s</option></select></div></div>
+<div class="instrument-screen"><img id="screen" alt="Captured oscilloscope screen" hidden><div id="screenPlaceholder">Connect and capture the instrument.</div></div>
+<div class="buttons"><button id="scopeRun" class="secondary" data-connected data-acquisition="run">Run</button><button id="scopeStop" class="secondary" data-connected data-acquisition="stop">Stop</button><button id="scopeSingle" class="secondary" data-connected data-acquisition="single">Single</button></div>
+<p id="liveStatus" class="hint">Live refresh off</p><p id="screenStatus" class="hint">No capture yet.</p>
+<details><summary>Display diagnostics</summary><div class="buttons"><button id="captureBMP" class="secondary" data-connected data-format="BMP">Capture BMP only</button><a id="savePNG" class="linkbutton" hidden>Download displayed image</a><button id="saveRaw" class="secondary" hidden>Raw display payload</button></div></details>
+</section>
+<section><div class="sectionhead"><h2>Numerical capture</h2><div class="buttons"><label for="waveChannel">Source</label><select id="waveChannel"><option value="1">CH1</option><option value="2">CH2</option></select><button id="waveDemo" class="secondary">Demo</button><button id="waveCSV" class="secondary" disabled hidden>Export demo CSV</button></div></div><p id="waveHint" class="hint">Connect a supported instrument to acquire waveforms, or use the offline demo.</p><div id="waveMeta" class="hint">No waveform acquired.</div><canvas id="waveCanvas" aria-label="Voltage versus time plot"></canvas><div class="wave-controls"><label>Horizontal zoom <input id="waveZoom" type="range" min="1" max="20" step="1" value="1"></label><label>Vertical zoom <input id="verticalZoom" type="range" min="0.5" max="20" step="0.5" value="1"></label><label>Horizontal position <input id="wavePan" type="range" min="0" max="1" step="0.001" value="0.5"></label><span id="waveCursor" class="hint"></span></div><div id="waveStats" class="wave-stats"></div></section>
+</div>
 <div class="columns">
 <section><h2>SCPI console</h2><label for="command">Single command or semicolon-separated message</label><div class="inputrow"><input id="command" value="*IDN?" spellcheck="false"><button id="execute" data-connected>Execute</button></div>
 <p class="hint">Queries automatically read the response. Other commands only write.</p>
@@ -53,7 +28,7 @@
 <hr><h2>Measurement script</h2><p id="profile" class="hint">One SCPI message per line. Review imported commands before execution.</p><label for="script">Script</label><textarea id="script" rows="8" spellcheck="false">*IDN?</textarea><div class="buttons"><button id="runScript" data-connected>Run script</button><button id="load" class="secondary">Import JSON / SCPI</button><input id="file" type="file" accept=".json,.txt,.scpi" hidden></div></section>
 <section><div class="sectionhead"><h2>Communication log</h2><div class="buttons"><button id="clear" class="secondary">Clear</button><button id="export" class="secondary">Export JSON</button></div></div><pre id="log" tabindex="0" aria-label="Communication log"></pre><p class="hint">USB transfer failure closes the connection; reconnect before retrying. Instrument command errors may require a separate error query.</p></section>
 </div>
-<section><div class="sectionhead"><h2>Waveform acquisition</h2><div class="buttons"><label for="waveChannel">Source</label><select id="waveChannel"><option value="1">CH1</option><option value="2">CH2</option></select><button id="waveCapture" data-connected data-waveform>Acquire waveform</button><button id="waveDemo" class="secondary">Demo</button><button id="waveCSV" class="secondary" disabled>Export CSV</button></div></div><p id="waveHint" class="hint">Connect a supported instrument to acquire waveforms, or use the offline demo.</p><div id="waveMeta" class="hint">No waveform acquired.</div><canvas id="waveCanvas" aria-label="Voltage versus time plot"></canvas><div class="wave-controls"><label>Horizontal zoom <input id="waveZoom" type="range" min="1" max="20" step="1" value="1"></label><label>Horizontal position <input id="wavePan" type="range" min="0" max="1" step="0.001" value="0.5"></label><span id="waveCursor" class="hint"></span></div><div id="waveStats" class="wave-stats"></div></section>
+
 
 </main><footer>Local instrument access only · No telemetry or external dependencies</footer>
 <script src="../res/USBTMC.js"></script>
@@ -63,5 +38,6 @@
 <script src="../res/Rigol_DS1000Z.js"></script>
 <script src="../res/LiveRefresh.js"></script>
 <script src="../res/StudioURL.js"></script>
+<script src="../res/MeasurementCapture.js"></script>
 <script src="../res/Studio.js"></script>
 </body></html>
