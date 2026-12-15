@@ -68,3 +68,25 @@
         grid-template-columns: 1fr;
     }
 }
+
+
+.capture-toolbar {padding:12px 16px}
+.capture-toolbar .buttons {margin:4px 0}
+.capture-toolbar label {margin:0}
+#measurementLabel {width:105px}
+#timerSeconds {width:72px}
+.capture-check {display:flex;align-items:center;gap:6px}
+.capture-check input {width:auto;accent-color:var(--accent)}
+#countdown {color:var(--accent);font-size:22px;min-width:50px}
+.capture-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start}
+.capture-grid section {padding:12px}
+.capture-grid .instrument-screen {width:100%;margin-bottom:8px}
+.capture-grid #waveCanvas {height:clamp(200px,32vh,340px)}
+.capture-grid .wave-controls {gap:8px}
+.capture-grid .wave-controls label {min-width:90px;font-size:12px;margin:4px 0}
+.capture-grid .hint {margin:5px 0}
+body:has(.capture-toolbar) header,body:has(.capture-toolbar) main {max-width:1600px}
+body:has(.capture-toolbar) header {padding-top:10px;padding-bottom:10px}
+body:has(.capture-toolbar) main {gap:10px}
+body:has(.capture-toolbar) .connection {padding:8px 14px}
+@media(max-width:850px){.capture-grid{grid-template-columns:1fr}}

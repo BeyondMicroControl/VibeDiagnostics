@@ -14,6 +14,26 @@ function Studio()
     const oUSBTMC = new USBTMC();
     let log = [],isBusy = false,imageURL = null,profile = null;
     let droppedLogEntries = 0,liveFrames = 0;
+    const oMeasurementCapture = new MeasurementCapture();
+    let lastCapture = null, pendingCapture = null, voiceEnabled = false;
+    const oCaptureTimer = new CaptureTimer({
+        onTick:seconds =>
+        {
+            $("countdown").textContent = seconds === null ? "" : seconds === 0 ? "Capturing…" : seconds+" s";
+            $("cancelTimer").disabled = seconds === null || seconds === 0;
+        },
+        onFire:() => requestCapture("timer")
+    });
+    const oScopeVoice = new ScopeVoice({
+        onCommand:voiceCommand,
+        onStatus:(message,active) =>
+        {
+            voiceEnabled = active;
+            $("voiceStatus").textContent = message;
+            $("voiceToggle").textContent = active ? "Disable voice" : "Enable local voice";
+            $("voiceToggle").setAttribute("aria-pressed",String(active));
+        }
+    });
     const logElement = $("log");
     const LOG_LIMIT = 1500;
     const connectedControls = document.querySelectorAll("[data-connected]");
@@ -63,6 +83,8 @@ function Studio()
 
     function resetInstrument()
     {
+        oCaptureTimer.stop();
+        pendingCapture = null;
         oInstrument = null;
         instrumentIdentity = null;
         driverId = null;
@@ -88,8 +110,10 @@ function Studio()
         $("saveRaw").hidden = true;
         $("saveRaw").onclick = null;
         $("screenStatus").textContent = "No capture yet.";
+        lastCapture = null;
         currentWave = null;
         $("waveCSV").disabled = true;
+        refreshExports();
         $("waveMeta").textContent = "No waveform acquired.";
         $("waveStats").textContent = "";
         $("waveCursor").textContent = "";
@@ -154,8 +178,9 @@ function Studio()
             const available = (!el.dataset.format || capabilities.screenshotFormats.includes(el.dataset.format)) &&
                 (!el.dataset.acquisition || capabilities.acquisition.includes(el.dataset.acquisition)) &&
                 (!el.hasAttribute("data-waveform") || capabilities.waveform) &&
+                (!el.hasAttribute("data-frozen") || capabilities.frozenCapture) &&
                 (!el.dataset.quick || Boolean(quickCommands[el.dataset.quick]));
-            el.disabled = isBusy || !oUSBTMC.connected || !available;
+            el.disabled = (isBusy && !(el.id === "capture" && oLiveRefresh.running)) || !oUSBTMC.connected || !available;
             if (el.dataset.quick)
             {
                 el.hidden = !available;
@@ -163,6 +188,10 @@ function Studio()
         }
         $("load").disabled = isBusy;
         $("waveDemo").disabled = isBusy;
+        $("voiceToggle").disabled = !oScopeVoice.supported;
+        $("timedCapture").disabled = isBusy || !oUSBTMC.connected || !capabilities.frozenCapture || oCaptureTimer.active;
+        $("cancelTimer").disabled = !oCaptureTimer.active;
+        refreshExports();
         // Pause must remain available while a screenshot is being received.
         $("liveToggle").disabled = !oLiveRefresh.running && (isBusy || !oUSBTMC.connected || !capabilities.liveScreenshot || !capabilities.screenshotFormats.includes("PNG"));
         $("status").textContent = isBusy ? "Working…":oUSBTMC.connected ? "Connected":"Disconnected";
@@ -196,6 +225,12 @@ function Studio()
         {
             isBusy = false;
             refresh();
+            if (pendingCapture)
+            {
+                const request = pendingCapture;
+                pendingCapture = null;
+                if (oUSBTMC.connected)startCapture(request);
+            }
         }
     }
     function download(name,blob)
@@ -219,6 +254,8 @@ function Studio()
     });
     $("disconnect").onclick = () => act(async() =>
     {
+        oCaptureTimer.stop();
+        oScopeVoice.stop();
         oLiveRefresh.stop("Disconnected");
         await oUSBTMC.disconnect();
         resetInstrument();
@@ -417,7 +454,7 @@ function Studio()
             }
         });
     }
-    $("capture").onclick = () => captureScreen("PNG");
+    $("capture").onclick = () => requestCapture("manual");
     $("captureBMP").onclick = () => captureScreen("BMP");
     $("scopeRun").onclick = () => acquisitionCommand("run");
     $("scopeStop").onclick = () => acquisitionCommand("stop");
@@ -437,56 +474,214 @@ function Studio()
     $("liveInterval").onchange = () => oLiveRefresh.setInterval(Number($("liveInterval").value));
     const oWaveformView = new WaveformView($("waveCanvas"),$("waveCursor"));
     let currentWave = null, isSimulated = false;
+
+    function refreshExports()
+    {
+        $("bundle").disabled = !lastCapture || isBusy;
+        $("saveCapturePNG").disabled = !lastCapture?.screenshot || isBusy;
+        for (const channel of [1,2])
+        {
+            $("csv"+channel).disabled = isBusy || !lastCapture?.channels.some(entry => entry.channel === channel && entry.status === "captured");
+        }
+    }
+
     function showWave(w,demo = false)
     {
         currentWave = w;
         isSimulated = demo;
         $("waveZoom").value = 1;
+        $("verticalZoom").value = 1;
         $("wavePan").value = .5;
-        $("waveMeta").textContent = (demo ? "SIMULATED — ":"Instrument capture — ")+"CH"+w.channel+" | "+w.time.length+" samples | "+(w.sampleInterval*1e6).toPrecision(5)+" µs/sample | "+w.capturedAt;
-        const s = statistics(w);
-        $("waveStats").textContent = Object.entries(s).map(([k,v]) => k.toUpperCase()+" "+v.toPrecision(5)+" V").join("  |  ");
-        $("waveCSV").disabled = false;
+        $("waveCSV").disabled = !w;
         oWaveformView.setWave(w);
+        $("waveMeta").textContent = w ? (demo ? "SIMULATED — " : lastCapture.label+" — ")+"CH"+w.channel+" | "+w.time.length+" samples | "+(w.sampleInterval*1e6).toPrecision(5)+" µs/sample" : "Selected channel not captured.";
+        $("waveStats").textContent = w ? Object.entries(statistics(w)).map(([k,v]) => k.toUpperCase()+" "+v.toPrecision(5)+" V").join("  |  ") : "";
     }
-    $("waveCapture").onclick = () => act(async() =>
+
+    function selectedWave()
     {
-        if (!oInstrument || !capabilities.waveform)
+        const channel = Number($("waveChannel").value);
+        return lastCapture?.channels.find(entry => entry.channel === channel)?.waveform || null;
+    }
+
+    function nextLabel()
+    {
+        const match = /^M(\d+)$/i.exec($("measurementLabel").value);
+        $("measurementLabel").value = match ? "M"+String(Number(match[1])+1).padStart(Math.max(2,match[1].length),"0") : "M01";
+    }
+
+    function requestCapture(trigger)
+    {
+        if (!oUSBTMC.connected || !capabilities.frozenCapture)
         {
-            throw new Error("Waveform acquisition unavailable for this instrument");
+            $("captureStatus").textContent = "Connect a supported scope first.";
+            return;
         }
+        const request = {trigger,label:$("measurementLabel").value.trim(),includePNG:$("includePNG").checked};
+        if (!/^[A-Za-z0-9_-]{1,40}$/.test(request.label))
+        {
+            $("captureStatus").textContent = "Invalid measurement label.";
+            return;
+        }
+        oCaptureTimer.stop();
+        if (isBusy)
+        {
+            if (oLiveRefresh.running && !pendingCapture)
+            {
+                pendingCapture = request;
+                oLiveRefresh.stop("Measurement requested");
+                $("captureStatus").textContent = "Waiting for current live frame to finish…";
+            }
+            else $("captureStatus").textContent = "Instrument busy — capture not started.";
+            return;
+        }
+        startCapture(request);
+    }
+
+    async function startCapture(request)
+    {
         const instrument = oInstrument;
-        const wave = await instrument.getWaveform(Number($("waveChannel").value));
-        if (oInstrument !== instrument || !oUSBTMC.connected)
+        oLiveRefresh.stop("Measurement capture");
+        $("captureStatus").textContent = "Capturing "+request.label+" — hold probes steady…";
+        const ok = await act(async() =>
         {
-            throw new Error("Instrument disconnected during acquisition");
+            const result = await oMeasurementCapture.acquire(instrument,{...request,identity:instrumentIdentity,driverId});
+            if (oInstrument !== instrument || !oUSBTMC.connected)throw new Error("Instrument disconnected during capture");
+            // Browser-decode PNG before publishing; keep valid numerical evidence if PNG fails.
+            if (result.screenshot)
+            {
+                const candidate = URL.createObjectURL(result.screenshot);
+                try
+                {
+                    const image = new Image();
+                    image.src = candidate;
+                    await image.decode();
+                    if (imageURL)URL.revokeObjectURL(imageURL);
+                    imageURL = candidate;
+                    $("screen").src = imageURL;
+                    $("screen").hidden = false;
+                    $("screenPlaceholder").hidden = true;
+                    $("screenStatus").textContent = "Frozen display — "+result.label;
+                    $("savePNG").hidden = false;
+                    $("savePNG").href = imageURL;
+                    $("savePNG").download = "screen-"+result.label+".png";
+                    $("savePNG").textContent = "Download displayed PNG";
+                }
+                catch (error)
+                {
+                    URL.revokeObjectURL(candidate);
+                    result.screenshot = null;
+                    result.warnings.push("PNG browser decode failed: "+error.message);
+                }
+            }
+            if (!result.screenshot)
+            {
+                if (imageURL)URL.revokeObjectURL(imageURL);
+                imageURL = null;
+                $("screen").removeAttribute("src");
+                $("screen").hidden = true;
+                $("screenPlaceholder").hidden = false;
+                $("savePNG").hidden = true;
+                $("screenStatus").textContent = "No PNG for "+result.label;
+            }
+            $("saveRaw").hidden = true;
+            lastCapture = result;
+            if (!selectedWave())$("waveChannel").value = result.channels.find(entry => entry.waveform).channel;
+            showWave(selectedWave());
+            $("captureStatus").textContent = result.label+" — "+result.channels.map(entry => "CH"+entry.channel+" "+entry.status).join(" · ")+
+                " — scope stopped. "+result.warnings.join(" ");
+            record("INFO","Measurement "+result.label+" captured");
+        });
+        if (!ok)$("captureStatus").textContent = "Capture failed; previous measurement retained. Check log and scope state.";
+        refresh();
+    }
+
+    $("nextLabel").onclick = nextLabel;
+    $("timedCapture").onclick = () =>
+    {
+        try
+        {
+            oCaptureTimer.start(Number($("timerSeconds").value));
+            $("captureStatus").textContent = "Countdown armed — position probes before zero.";
+            refresh();
         }
-        showWave(wave);
-        record("INFO","Waveform captured");
-    });
+        catch (error) { $("captureStatus").textContent = error.message; }
+    };
+    $("cancelTimer").onclick = () =>
+    {
+        oCaptureTimer.stop();
+        $("captureStatus").textContent = "Countdown cancelled.";
+        refresh();
+    };
+    $("voiceToggle").onclick = () =>
+    {
+        if (voiceEnabled)oScopeVoice.stop();
+        else oScopeVoice.start();
+    };
+    if (!oScopeVoice.supported)$("voiceStatus").textContent = "Local voice recognition unavailable; use countdown.";
+
+    function applyZoom()
+    {
+        oWaveformView.setView(Number($("waveZoom").value),Number($("wavePan").value),Number($("verticalZoom").value));
+    }
+
+    function voiceCommand(command)
+    {
+        if (command.action === "capture")requestCapture("voice");
+        else if (command.action === "cancel")$("cancelTimer").onclick();
+        else if (command.action === "label")$("measurementLabel").value = command.label;
+        else if (command.action === "next-label")nextLabel();
+        else if (command.action === "ch1" || command.action === "ch2")
+        {
+            $("waveChannel").value = command.action === "ch1" ? "1" : "2";
+            showWave(selectedWave());
+        }
+        else
+        {
+            const slider = $(command.action.startsWith("vertical") ? "verticalZoom" : "waveZoom");
+            const factor = command.action.endsWith("-in") ? 2 : .5;
+            slider.value = Math.max(Number(slider.min),Math.min(Number(slider.max),Math.round(Number(slider.value)*factor*2)/2));
+            applyZoom();
+        }
+    }
+
+    $("waveChannel").onchange = () => showWave(selectedWave());
     $("waveDemo").onclick = () => act(async() =>
     {
-        const sampleInterval = 0.00001;
-        const voltageResolution = 0.02;
+        const sampleInterval = .00001,voltageResolution = .02;
         const raw = Uint8Array.from({length:1200},(_,i) => Math.round(128+75*Math.sin(2*Math.PI*750*i*sampleInterval)));
-        const time = Float64Array.from(raw,(_,i) => i*sampleInterval-0.006);
-        const voltage = Float64Array.from(raw,value => (value-128)*voltageResolution);
-        showWave({
-            channel: Number($("waveChannel").value),
-            time, voltage, raw, sampleInterval, voltageResolution,
-            capturedAt: new Date().toISOString()
-        },true);
+        showWave({channel:Number($("waveChannel").value),raw,
+            time:Float64Array.from(raw,(_,i) => i*sampleInterval-.006),
+            voltage:Float64Array.from(raw,value => (value-128)*voltageResolution),
+            sampleInterval,voltageResolution,capturedAt:new Date().toISOString()},true);
     });
-    for (const id of ["waveZoom","wavePan"])
+    for (const id of ["waveZoom","wavePan","verticalZoom"])$(id).oninput = applyZoom;
+    function exportChannel(channel)
     {
-        $(id).oninput = () => oWaveformView.setView(Number($("waveZoom").value),Number($("wavePan").value));
+        const wave = lastCapture?.channels.find(entry => entry.channel === channel)?.waveform;
+        if (wave)download("CH"+channel+"-waveform-"+lastCapture.label+".csv",new Blob([waveformCSV(wave)],{type:"text/csv"}));
     }
+    $("csv1").onclick = () => exportChannel(1);
+    $("csv2").onclick = () => exportChannel(2);
     $("waveCSV").onclick = () =>
     {
-        if (currentWave)
+        if (isSimulated && currentWave)download("demo-CH"+currentWave.channel+".csv",new Blob([waveformCSV(currentWave)],{type:"text/csv"}));
+        else if (currentWave)exportChannel(currentWave.channel);
+    };
+    $("saveCapturePNG").onclick = () =>
+    {
+        if (lastCapture?.screenshot)download("screen-"+lastCapture.label+".png",lastCapture.screenshot);
+    };
+    $("bundle").onclick = async() =>
+    {
+        const capture = lastCapture;
+        if (!capture)return;
+        try
         {
-            download((isSimulated ? "demo-":"")+"CH"+currentWave.channel+"-waveform.csv",new Blob([waveformCSV(currentWave)],{type:"text/csv"}));
+            const document = await oMeasurementCapture.export(capture);
+            download("measurement-"+capture.label+".json",new Blob([JSON.stringify(document,null,2)],{type:"application/json"}));
         }
+        catch (error) { $("captureStatus").textContent = error.message; }
     };
     $("clear").onclick = () =>
     {
@@ -500,6 +695,8 @@ function Studio()
         if (event.device === oUSBTMC.device)
         {
             oUSBTMC.device = null;
+            oCaptureTimer.stop();
+            oScopeVoice.stop();
             oLiveRefresh.stop("Instrument unplugged");
             resetInstrument();
             record("USB","Instrument unplugged");
@@ -516,6 +713,7 @@ function Studio()
     {
         const oURL = new StudioURL();
         const args = oURL.parse(window.location.href);
+        if (args.step && /^[A-Za-z0-9_-]{1,40}$/.test(args.step))$("measurementLabel").value = args.step;
         if (args.script !== undefined)
         {
             $("script").value = args.script;
