@@ -84,6 +84,7 @@ function Studio()
     function resetInstrument()
     {
         oCaptureTimer.stop();
+        oScopeVoice.stop();
         pendingCapture = null;
         oInstrument = null;
         instrumentIdentity = null;
@@ -190,6 +191,7 @@ function Studio()
         $("waveDemo").disabled = isBusy;
         $("voiceToggle").disabled = !oScopeVoice.supported;
         $("timedCapture").disabled = isBusy || !oUSBTMC.connected || !capabilities.frozenCapture || oCaptureTimer.active;
+        $("zoomTarget").querySelector('option[value="scope"]').disabled = oUSBTMC.connected && !(capabilities.configuration?.channel && capabilities.configuration?.timebase);
         $("cancelTimer").disabled = !oCaptureTimer.active;
         refreshExports();
         // Pause must remain available while a screenshot is being received.
@@ -400,7 +402,7 @@ function Studio()
                 URL.revokeObjectURL(previous);
             }
             const elapsed = Math.round(performance.now()-started);
-            $("screenStatus").textContent = format+" — "+image.naturalWidth+" × "+
+            $("screenStatus").textContent = "Display preview (not saved capture) — "+format+" — "+image.naturalWidth+" × "+
             image.naturalHeight+" | "+elapsed+" ms | "+new Date().toLocaleTimeString();
             if (isLive)
             {
@@ -493,6 +495,7 @@ function Studio()
         $("verticalZoom").value = 1;
         $("wavePan").value = .5;
         $("waveCSV").disabled = !w;
+        $("waveCSV").hidden = !demo;
         oWaveformView.setWave(w);
         $("waveMeta").textContent = w ? (demo ? "SIMULATED — " : lastCapture.label+" — ")+"CH"+w.channel+" | "+w.time.length+" samples | "+(w.sampleInterval*1e6).toPrecision(5)+" µs/sample" : "Selected channel not captured.";
         $("waveStats").textContent = w ? Object.entries(statistics(w)).map(([k,v]) => k.toUpperCase()+" "+v.toPrecision(5)+" V").join("  |  ") : "";
@@ -506,7 +509,7 @@ function Studio()
 
     function nextLabel()
     {
-        const match = /^M(\d+)$/i.exec($("measurementLabel").value);
+        const match = /^M(\d{1,6})$/i.exec($("measurementLabel").value);
         $("measurementLabel").value = match ? "M"+String(Number(match[1])+1).padStart(Math.max(2,match[1].length),"0") : "M01";
     }
 
@@ -585,6 +588,7 @@ function Studio()
                 $("screenStatus").textContent = "No PNG for "+result.label;
             }
             $("saveRaw").hidden = true;
+            if (oInstrument !== instrument || !oUSBTMC.connected)throw new Error("Instrument disconnected before publishing capture");
             lastCapture = result;
             if (!selectedWave())$("waveChannel").value = result.channels.find(entry => entry.waveform).channel;
             showWave(selectedWave());
@@ -625,6 +629,69 @@ function Studio()
         oWaveformView.setView(Number($("waveZoom").value),Number($("wavePan").value),Number($("verticalZoom").value));
     }
 
+    async function zoomInstrument(action)
+    {
+        if (!oUSBTMC.connected || !oInstrument || !capabilities.configuration)
+        {
+            $("captureStatus").textContent = "Physical zoom requires a supported connected scope. Select Captured plot for offline zoom.";
+            return;
+        }
+        if (isBusy || oCaptureTimer.active)
+        {
+            $("captureStatus").textContent = "Instrument busy or countdown armed; zoom not applied.";
+            return;
+        }
+        const instrument = oInstrument;
+        const inward = action.endsWith("-in");
+        const vertical = action.startsWith("vertical");
+        oLiveRefresh.stop("Scale adjustment");
+        const ok = await act(async() =>
+        {
+            let result,requested;
+            if (vertical)
+            {
+                const channel = Number($("waveChannel").value);
+                const settings = await instrument.getChannelSettings(channel);
+                if (!settings.enabled || settings.unit !== "V" || !settings.voltsPerDiv || !settings.probeRatio)
+                {
+                    throw new Error("Select an enabled voltage channel");
+                }
+                requested = scopeScaleStep(settings.voltsPerDiv,inward,.001*settings.probeRatio,10*settings.probeRatio);
+                if (requested === settings.voltsPerDiv)
+                {
+                    $("captureStatus").textContent = "CH"+channel+" vertical scale limit reached.";
+                    return;
+                }
+                result = await instrument.configureChannel(channel,{voltsPerDiv:requested});
+                $("captureStatus").textContent = "CH"+channel+" actual scale: "+result.actual.voltsPerDiv+" V/div";
+            }
+            else
+            {
+                const settings = await instrument.getTimebaseSettings();
+                if (settings.mode !== "MAIN" || settings.delayed)
+                {
+                    throw new Error("Physical horizontal zoom requires normal MAIN timebase");
+                }
+                requested = scopeScaleStep(settings.secondsPerDiv,inward,2e-9,50);
+                if (requested === settings.secondsPerDiv)
+                {
+                    $("captureStatus").textContent = "Horizontal scale limit reached.";
+                    return;
+                }
+                result = await instrument.configureTimebase({secondsPerDiv:requested});
+                $("captureStatus").textContent = "Actual timebase: "+result.actual.secondsPerDiv+" s/div";
+            }
+            if (result.mismatches.length)
+            {
+                $("captureStatus").textContent += " — instrument readback differs from requested value.";
+                record("WARN",JSON.stringify(result.mismatches));
+            }
+            // Refresh the displayed image only; never replace the frozen measurement bundle.
+            if (capabilities.screenshotFormats.includes("PNG"))await updateScreen("PNG");
+        });
+        if (!ok)$("captureStatus").textContent = "Scale adjustment failed; check log and instrument settings.";
+    }
+
     function voiceCommand(command)
     {
         if (command.action === "capture")requestCapture("voice");
@@ -636,11 +703,14 @@ function Studio()
             $("waveChannel").value = command.action === "ch1" ? "1" : "2";
             showWave(selectedWave());
         }
+        else if ($("zoomTarget").value === "scope")zoomInstrument(command.action);
         else
         {
             const slider = $(command.action.startsWith("vertical") ? "verticalZoom" : "waveZoom");
             const factor = command.action.endsWith("-in") ? 2 : .5;
-            slider.value = Math.max(Number(slider.min),Math.min(Number(slider.max),Math.round(Number(slider.value)*factor*2)/2));
+            const value = Number(slider.value)*factor;
+            const increment = Number(slider.step);
+            slider.value = Math.max(Number(slider.min),Math.min(Number(slider.max),Math.round(value/increment)*increment));
             applyZoom();
         }
     }

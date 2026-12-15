@@ -35,6 +35,10 @@ function MeasurementCapture()
             }
             const waveform = await oInstrument.getWaveform(channel);
             channels.push({channel,status:"captured",waveform});
+            if (!(await oInstrument.getAcquisitionStatus()).isStopped)
+            {
+                throw new Error("Scope left STOP during channel read; no capture published");
+            }
         }
         if (!channels.some(entry => entry.status === "captured"))
         {
@@ -160,8 +164,13 @@ function ScopeVoice({onCommand,onStatus})
         generation++;
         active = false;
         starting = false;
-        if (recognition)recognition.abort();
+        const previous = recognition;
         recognition = null;
+        if (previous)
+        {
+            try { previous.abort(); }
+            catch (error) { /* Already ended. */ }
+        }
         onStatus("Voice off",false);
     };
     this.start = async function()
@@ -223,4 +232,26 @@ function ScopeVoice({onCommand,onStatus})
             if (token === generation)starting = false;
         }
     };
+}
+
+
+function scopeScaleStep(value,inward,min,max)
+{
+    if (!Number.isFinite(value) || value <= 0 || !Number.isFinite(min) || !Number.isFinite(max) || min <= 0 || min > max)
+    {
+        throw new Error("Invalid instrument scale");
+    }
+    const candidates = [min,max];
+    for (let exponent = Math.floor(Math.log10(min))-1;exponent <= Math.ceil(Math.log10(max))+1;exponent++)
+    {
+        for (const factor of [1,2,5])
+        {
+            const scale = Number((factor*10**exponent).toPrecision(12));
+            if (scale >= min && scale <= max)candidates.push(scale);
+        }
+    }
+    candidates.sort((a,b) => a-b);
+    const target = inward ? candidates.filter(scale => scale < value*(1-1e-8)).at(-1) :
+        candidates.find(scale => scale > value*(1+1e-8));
+    return target ?? value;
 }

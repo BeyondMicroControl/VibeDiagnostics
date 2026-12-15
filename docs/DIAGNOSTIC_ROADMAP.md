@@ -27,3 +27,6 @@ Local session and equipment files belong in data/. See [data directory guidance]
 ## Next steps
 
 Provide a typed measurement request and evidence model spanning manual and SCPI tools, attach scope captures/CSV to stable step IDs, then integrate equipment capability and safety validation. Keep all runtime code client-side and classic script loaded. Keep a user-controlled file workflow even when optional AI connectivity is added.
+
+### v0.4.1 foundation
+Unified stopped-display capture of enabled channels, optional PNG, labelled individual and joint exports, timer and on-device voice commands. Sequential display reads are explicitly not a hardware synchronization guarantee; synchronized acquisition verification and deep-memory alignment remain open.
