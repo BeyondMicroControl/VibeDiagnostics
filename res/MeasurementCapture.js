@@ -180,11 +180,33 @@ function ScopeVoice({onCommand,onStatus})
         const token = ++generation;
         try
         {
-            const available = await Recognition.available({langs:["en-US"],processLocally:true});
+            // An installed pack can appear downloadable until this document
+            // has called install(). This is also relevant to file:// pages.
+            const options = {langs:["en-US"],processLocally:true};
+            onStatus("Checking local English speech pack…",true);
+            let available = await Recognition.available(options);
             if (token !== generation)return;
+            if (available === "downloadable" || available === "downloading")
+            {
+                if (typeof Recognition.install !== "function")
+                {
+                    onStatus("Browser cannot prepare the local speech pack. Use timer.",false);
+                    return;
+                }
+                onStatus("Preparing offline English speech pack…",true);
+                const installed = await Recognition.install(options);
+                if (token !== generation)return;
+                if (!installed)
+                {
+                    onStatus("Speech pack preparation failed. Retry Enable local voice, or use timer.",false);
+                    return;
+                }
+                available = await Recognition.available(options);
+                if (token !== generation)return;
+            }
             if (available !== "available")
             {
-                onStatus("Offline English speech pack not installed or unavailable. Use timer; install the browser language pack separately.",false);
+                onStatus("Offline English speech pack: "+available+". Retry when available, or use timer.",false);
                 return;
             }
             recognition = new Recognition();
@@ -208,7 +230,10 @@ function ScopeVoice({onCommand,onStatus})
             {
                 if (token !== generation)return;
                 this.stop();
-                onStatus("Voice unavailable: "+event.error,false);
+                const message = event.error === "not-allowed" || event.error === "service-not-allowed" ?
+                    "Microphone or local recognition permission denied. Check browser settings." :
+                    "Voice unavailable: "+event.error;
+                onStatus(message,false);
             };
             recognition.onend = () =>
             {
@@ -217,9 +242,13 @@ function ScopeVoice({onCommand,onStatus})
                 this.stop();
                 onStatus("Voice ended — enable again if needed",false);
             };
+            recognition.onstart = () =>
+            {
+                if (token === generation && active)onStatus("Listening locally — say capture",true);
+            };
             active = true;
+            onStatus("Starting local microphone…",true);
             recognition.start();
-            onStatus("Listening locally — say capture",true);
         }
         catch (error)
         {
