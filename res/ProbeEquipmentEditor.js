@@ -121,7 +121,14 @@ function ProbeEquipmentEditor(root,onError)
         imagePicker(root,"Replace photograph",image.id,image.view);
         button(root,"Delete photograph",()=>{if(confirm("Delete photograph and its detail links?"))removeImage(image.id);});
         const split=el("div",root);split.className="probe-visual";
-        const left=el("div",split),right=el("div",split),c=el("canvas",left);c.className="probe-photo";
+        const left=el("div",split),right=el("div",split);
+        const placementControls=el("div",left);placementControls.className="buttons";
+        const placementHint=el("p",left,"Select a numbered circle on the photograph.");
+        placementHint.className="hint";
+        placementHint.setAttribute("role","status");
+        const c=el("canvas",left);c.className="probe-photo";
+        c.tabIndex=-1;
+        c.setAttribute("aria-label","Equipment photograph with numbered circle annotations");
         el("p",right,"Select a numbered circle for a live zoom and configuration photographs.");
         decode(image.data).then(img=>{
             if(token!==epoch)return;
@@ -138,22 +145,87 @@ function ProbeEquipmentEditor(root,onError)
                     ctx.font="bold 13px sans-serif";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillStyle="#fff";ctx.fillText(a.marker??"",x*c.width/w,y*c.height/h);
                 }
             };
-            c.onclick=e=>{
-                const rect=c.getBoundingClientRect(),x=(e.clientX-rect.left)/rect.width*w,y=(e.clientY-rect.top)/rect.height*h;
-                const hit=annotations().find(a=>{const g=oGeometry.circle(a,w,h);return Math.hypot(x-g.x,y-g.y)<=g.r;});
-                if(hit){focus=hit.id;render();}
-            };
             const selected=annotations().find(a=>a.id===focus)??annotations()[0];
             if(selected)focus=selected.id;
             draw();
+            let placement=null,addButton=null,moveButton=null;
+            const cancelButton=button(placementControls,"Cancel placement",()=>setPlacement(null));
+            cancelButton.className="secondary";
+            function setPlacement(mode)
+            {
+                placement=mode;
+                cancelButton.hidden=!mode;
+                addButton?.setAttribute("aria-pressed",String(mode==="add"));
+                moveButton?.setAttribute("aria-pressed",String(mode==="move"));
+                c.style.cursor=mode?"crosshair":annotations().length?"pointer":"default";
+                c.style.outline=mode?"2px solid var(--accent)":"";
+                placementHint.textContent=mode==="add"?"Click or tap the centre of the new circle.":
+                    mode==="move"?"Click or tap the new centre of the selected circle. Its radius stays the same.":
+                    annotations().length?"Select a circle on the photograph or pick a new centre.":
+                    addButton?"Add a numbered circle to mark a feature.":"";
+                if(mode)c.focus({preventScroll:true});
+            }
             if(image.view==="overview"&&axes.length)
             {
-                button(left,"Add numbered circle",()=>{
-                    const used=new Set(annotations().map(a=>a.marker));let n=1;while(used.has(String(n)))n++;
-                    const a={id:diagnosticId("ANN",draft.annotations),imageId:image.id,shape:"circle",x:.5,y:.5,radius:.1,marker:String(n),label:axes[0].label,configurationOptionId:axes[0].id,detailImageIds:[],zoom:{padding:1.5}};
-                    draft.annotations.push(a);focus=a.id;render();
-                });
+                addButton=button(placementControls,"Add numbered circle",()=>setPlacement("add"));
             }
+            if(selected)moveButton=button(placementControls,"Pick centre on image",()=>setPlacement("move"));
+            // Keep the cancel action last and hide it in ordinary selection mode.
+            placementControls.appendChild(cancelButton);
+            setPlacement(null);
+            left.onkeydown=e=>{
+                if(e.key==="Escape"&&placement)
+                {
+                    e.preventDefault();
+                    setPlacement(null);
+                }
+            };
+            c.onclick=e=>{
+                const rect=c.getBoundingClientRect();
+                if(!rect.width||!rect.height)return;
+                const x=(e.clientX-rect.left)/rect.width,y=(e.clientY-rect.top)/rect.height;
+                if(placement)
+                {
+                    try
+                    {
+                        if(placement==="add")
+                        {
+                            // Preserve the clicked centre, even near an edge, by reducing the default radius.
+                            // The default radius is a fraction of the shorter intrinsic side.
+                            const a={id:diagnosticId("ANN",draft.annotations),imageId:image.id,shape:"circle",x,y,
+                                radius:Math.min(.1,Math.min(x*w,y*h,(1-x)*w,(1-y)*h)/Math.min(w,h)),
+                                label:axes[0].label,configurationOptionId:axes[0].id,detailImageIds:[],zoom:{padding:1.5}};
+                            const used=new Set(draft.annotations.filter(a=>a.imageId===image.id).map(a=>a.marker));
+                            let n=1;
+                            while(used.has(String(n)))n++;
+                            a.marker=String(n);
+                            oGeometry.circle(a,w,h);
+                            draft.annotations.push(a);
+                            focus=a.id;
+                        }
+                        else
+                        {
+                            oGeometry.circle({...selected,x,y},w,h);
+                            selected.x=x;
+                            selected.y=y;
+                            focus=selected.id;
+                        }
+                        render();
+                    }
+                    catch(error)
+                    {
+                        placementHint.textContent=placement==="move"?
+                            "Circle must fit inside the image. Pick a point further from the edge, or cancel and reduce the radius.":
+                            "Pick a centre inside the photograph.";
+                    }
+                    return;
+                }
+                const hit=annotations().find(a=>{
+                    const g=oGeometry.circle(a,w,h);
+                    return Math.hypot(x*w-g.x,y*h-g.y)<=g.r;
+                });
+                if(hit){focus=hit.id;render();}
+            };
             if(selected)
             {
                 select(left,"Annotation",annotations().map(a=>[a.id,a.marker+" · "+a.label]),selected.id,v=>{focus=v;render();});

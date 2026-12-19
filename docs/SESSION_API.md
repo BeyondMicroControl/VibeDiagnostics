@@ -56,7 +56,7 @@ Copy the actual ToolManager export into equipment, rather than inventing equipme
       ]
     }
 
-Categories and specification keys are defined by ToolInventory in res/DiagnosticData.js. Accepted categories: oscilloscope, mini-scope, logic-analyser, multimeter, conductivity-tester, waveform-generator, passive-probe, differential-probe, current-probe, shunt-resistor, power-supply, other. Unknown specifications must remain blank, not be interpreted as unlimited. The UI can display the recorded specifications for each assigned device or accessory. An inventory is not a safety certification.
+Categories and specification keys are defined by ToolInventory in res/DiagnosticData.js. Accepted categories: oscilloscope, mini-scope, logic-analyser, multimeter, conductivity-tester, component-tester, waveform-generator, passive-probe, differential-probe, current-probe, shunt-resistor, power-supply, other. Unknown specifications must remain blank, not be interpreted as unlimited. The UI can display the recorded specifications for each assigned device or accessory. An inventory is not a safety certification.
 
 ## 4. Images and overlay annotations
 

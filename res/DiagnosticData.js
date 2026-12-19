@@ -117,6 +117,7 @@ function ToolInventory()
         "logic-analyser": ["Channels","Sample rate","Input voltage limits","Logic thresholds","Ground reference"],
         "multimeter": ["Voltage range","Current range / fuse","Resistance range","CAT / voltage rating"],
         "conductivity-tester": ["Test voltage / current","Continuity threshold","Input limits"],
+        "component-tester": ["Supported component types","Resistance range","Capacitance range","Inductance range","ESR range","Test voltage / current","Input limits"],
         "waveform-generator": ["Frequency range","Output voltage","Output impedance","Sync output","Ground reference"],
         "passive-probe": ["Attenuation","Bandwidth","Input impedance","Input capacitance","Voltage / CAT rating","Ground lead","Compensation range","Cable length"],
         "differential-probe": ["Attenuation","Bandwidth","Differential voltage limit","Common-mode limit","CAT rating","Input impedance"],
