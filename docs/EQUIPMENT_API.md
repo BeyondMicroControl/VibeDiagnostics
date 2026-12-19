@@ -12,3 +12,7 @@ See [PVP2350 example](../data/equipment/rigol-pvp2350.json). It is a manufacture
 - Existing sessions remain readable; the v2 inventory reader preserves the extended fields. Structured session setups, automated focus, complete shared PCB circle rendering/editor and v3 session schema are follow-up work. No commands are executed from equipment data.
 
 All image links are item-local IDs. Unknown ratings remain unknown. User verifies actual configuration and electrical safety before measurements. All save/export actions wait for active photo uploads, validate the current draft, and request a download; the user saves or replaces the file on disk. A validation failure leaves the editor unchanged and prevents stale exports. Successful saves report image and annotation counts. Inventory import replaces the full inventory after confirmation.
+
+In the probe photograph editor, choose **Add numbered circle** and click/tap the intended centre on the overview. Select an existing circle and choose **Pick centre on image** to relocate it without changing its radius. Numeric centre and radius fields remain available for fine adjustment. Cancel placement or press Escape to leave the annotations unchanged.
+
+Component testers use category `component-tester`. Their specification fields cover supported component types, resistance, capacitance, inductance and ESR ranges, test voltage/current and input limits. Record only verified capabilities.
