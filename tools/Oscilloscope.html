@@ -7,7 +7,13 @@
 <section class="connection"><div><strong id="identity">No instrument</strong><p><span id="driverStatus">USBTMC · direct browser connection</span></p></div><div class="buttons"><button id="connect">Connect USB</button><button id="disconnect" class="secondary">Disconnect</button></div></section>
 <section class="capture-toolbar">
 <div class="buttons"><label for="measurementLabel">Measurement</label><input id="measurementLabel" value="M01" maxlength="40"><button id="nextLabel" class="secondary">Next ID</button><button id="capture" data-connected data-frozen>Capture / acquire</button><button id="bundle" class="secondary" disabled>Download JSON</button><label class="capture-check"><input id="includePNG" type="checkbox" checked> Include PNG</label></div>
-<div class="buttons"><button id="timedCapture" class="secondary" data-connected data-frozen>Timed capture</button><input id="timerSeconds" type="number" min="1" max="120" step="1" value="10" aria-label="Countdown seconds"><span>s</span><button id="cancelTimer" class="secondary" disabled>Cancel timer</button><strong id="countdown" role="status"></strong><button id="voiceToggle" class="secondary" aria-pressed="false">Enable local voice</button><label for="zoomTarget">Voice zoom</label><select id="zoomTarget"><option value="scope">Physical scope</option><option value="plot">Captured plot</option></select><span id="voiceStatus" class="hint">Voice off</span></div>
+<div class="buttons"><button id="timedCapture" class="secondary" data-connected data-frozen>Timed capture</button><input id="timerSeconds" type="number" min="1" max="120" step="1" value="10" aria-label="Countdown seconds"><span>s</span><button id="cancelTimer" class="secondary" disabled>Cancel timer</button><strong id="countdown" role="status"></strong><button id="voiceToggle" class="secondary" aria-pressed="false">Enable local voice</button><label for="zoomTarget">Voice zoom</label><select id="zoomTarget"><option value="scope">Physical scope</option><option value="plot">Captured plot</option></select><span id="voiceStatus" class="hint" role="status">Voice off</span></div>
+<details class="hint">
+    <summary>Voice commands</summary>
+    <p>Say one word at a time and pause about a second between words. <b>Go</b> captures a measurement. <b>Stop</b> cancels a countdown and discards any pending ID. It does not stop acquisition.</p>
+    <p><b>One / two</b> selects CH1 / CH2. <b>Up / down</b> zooms in / out vertically. <b>Right / left</b> zooms in / out horizontally. Check the Voice zoom target before speaking.</p>
+    <p><b>Yes</b> advances the ID. To enter an ID, say <b>zero</b>, then one to six digits, then <b>yes</b> to apply or <b>no</b> to discard. For M12, say “zero … one … two … yes”.</p>
+</details>
 <p id="captureStatus" role="status" class="hint">Capture stops the scope and reads enabled channels. Press Run to resume.</p>
 <div class="buttons"><button id="saveCapturePNG" class="secondary" disabled>PNG</button><button id="csv1" class="secondary" disabled>CH1 CSV</button><button id="csv2" class="secondary" disabled>CH2 CSV</button></div>
 </section>
@@ -39,5 +45,7 @@
 <script src="../res/LiveRefresh.js"></script>
 <script src="../res/StudioURL.js"></script>
 <script src="../res/MeasurementCapture.js"></script>
+<script src="../res/VoiceCommands.js"></script>
+<script src="../res/ScopeVoice.js"></script>
 <script src="../res/Studio.js"></script>
 </body></html>

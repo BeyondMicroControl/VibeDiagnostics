@@ -617,12 +617,18 @@ function Studio()
         $("captureStatus").textContent = "Countdown cancelled.";
         refresh();
     };
-    $("voiceToggle").onclick = () =>
+    $("voiceToggle").onclick = function()
     {
-        if (voiceEnabled)oScopeVoice.stop();
-        else oScopeVoice.start();
+        if (voiceEnabled)
+        {
+            oScopeVoice.stop();
+        }
+        else
+        {
+            oScopeVoice.start();
+        }
     };
-    if (!oScopeVoice.supported)$("voiceStatus").textContent = "Local voice recognition unavailable; use countdown.";
+    window.addEventListener("pagehide", () => oScopeVoice.stop());
 
     function applyZoom()
     {
@@ -694,16 +700,32 @@ function Studio()
 
     function voiceCommand(command)
     {
-        if (command.action === "capture")requestCapture("voice");
-        else if (command.action === "cancel")$("cancelTimer").onclick();
-        else if (command.action === "label")$("measurementLabel").value = command.label;
-        else if (command.action === "next-label")nextLabel();
+        if (command.action === "capture")
+        {
+            requestCapture("voice");
+        }
+        else if (command.action === "cancel")
+        {
+            // A disabled Cancel button must not report a stopped acquisition.
+            $("cancelTimer").click();
+        }
+        else if (command.action === "label")
+        {
+            $("measurementLabel").value = command.label;
+        }
+        else if (command.action === "next-label")
+        {
+            nextLabel();
+        }
         else if (command.action === "ch1" || command.action === "ch2")
         {
             $("waveChannel").value = command.action === "ch1" ? "1" : "2";
             showWave(selectedWave());
         }
-        else if ($("zoomTarget").value === "scope")zoomInstrument(command.action);
+        else if ($("zoomTarget").value === "scope")
+        {
+            zoomInstrument(command.action);
+        }
         else
         {
             const slider = $(command.action.startsWith("vertical") ? "verticalZoom" : "waveZoom");
