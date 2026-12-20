@@ -34,7 +34,7 @@ Timed capture uses a monotonic countdown (default 10 seconds, configurable 1–1
 
 Click **Enable local voice** to start the microphone and allow access when prompted. The console uses the bundled English 18-word model in `res/VoiceCommands.js`. Recognition runs in the browser without downloading a language pack or sending audio to a server. Manual and timed capture remain available if audio input is unavailable. Disabling voice, disconnecting the instrument or leaving the page releases the microphone and clears any pending ID. Enable voice again to resume.
 
-Speak one word at a time, pausing about a second between words. Check the displayed result before continuing. A false match can trigger a real measurement or change physical settings.
+Speak one word at a time, pausing about a second between words. Except for countdown cancellation, the console checks that the next prediction still agrees with the recognised word. Check the displayed result before continuing. A false match can trigger a real measurement or change physical settings.
 
 | Word | Action |
 | --- | --- |

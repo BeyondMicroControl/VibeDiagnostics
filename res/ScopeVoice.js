@@ -104,7 +104,7 @@ function ScopeVoice({onCommand, onStatus})
         }
 
         // A permission prompt can outlive a disable, disconnect or subsequent start.
-        const current = {isListening: false};
+        const current = {isListening: false, pendingWord: null};
         session = current;
         onStatus("Starting local microphone…", true);
 
@@ -128,12 +128,35 @@ function ScopeVoice({onCommand, onStatus})
                 oVoiceCommands = new VoiceCommands({emitWindowEvent: false});
             }
             oVoiceCommands.onError = fail;
-            oVoiceCommands.onCommand = function(word)
+            // A fading word can produce two confident windows for a different action.
+            // Confirm on the next prediction before changing a scale, label or acquisition.
+            oVoiceCommands.onScores = function(result)
             {
-                if (session === current && current.isListening)
+                if (session !== current || !current.pendingWord)
+                {
+                    return;
+                }
+                const word = current.pendingWord;
+                current.pendingWord = null;
+                if (result.isMatch && result.word === word)
                 {
                     handleWord(word);
                 }
+            };
+            oVoiceCommands.onCommand = function(word)
+            {
+                if (session !== current || !current.isListening)
+                {
+                    return;
+                }
+                if (word === "stop")
+                {
+                    // Countdown cancellation should never wait for another prediction.
+                    current.pendingWord = null;
+                    handleWord(word);
+                    return;
+                }
+                current.pendingWord = word;
             };
             const started = await oVoiceCommands.start();
             if (session !== current)

@@ -34,6 +34,7 @@ function fixture(start = async () => true, hasMicrophone = true)
         for (const word of words)
         {
             instances[0].onCommand(word);
+            instances[0].onScores({word, isMatch: true});
         }
     }
 
@@ -138,4 +139,23 @@ test("audio failure ends the session and clears a partially spoken ID", async fu
     f.oScopeVoice.stop();
     f.say("go");
     assert.equal(f.commands.length, 1);
+});
+
+test("a transient match after stop cannot change scales or trigger capture", async function()
+{
+    const f = fixture();
+    await f.oScopeVoice.start();
+    const oVoiceCommands = f.instances[0];
+    oVoiceCommands.onCommand("stop");
+    assert.deepEqual(f.commands, [{action: "cancel"}]);
+    oVoiceCommands.onCommand("up");
+    oVoiceCommands.onScores({word: "_background_noise_", isMatch: false});
+    oVoiceCommands.onCommand("go");
+    oVoiceCommands.onScores({word: "go", isMatch: false});
+    oVoiceCommands.onCommand("right");
+    oVoiceCommands.onScores({word: "down", isMatch: true});
+    oVoiceCommands.onCommand("go");
+    f.oScopeVoice.stop();
+    oVoiceCommands.onScores({word: "go", isMatch: true});
+    assert.deepEqual(f.commands, [{action: "cancel"}]);
 });
