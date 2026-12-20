@@ -3,9 +3,9 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const root = path.join(__dirname,"..");
-const {MeasurementCapture,CaptureTimer,parseScopeVoiceCommand,scopeScaleStep} = new Function(
+const {MeasurementCapture,CaptureTimer,scopeScaleStep} = new Function(
     ["res/Waveform.js","res/MeasurementCapture.js"].map(p => fs.readFileSync(path.join(root,p),"utf8")).join("\n")+
-    "\nreturn {MeasurementCapture,CaptureTimer,parseScopeVoiceCommand,scopeScaleStep};"
+    "\nreturn {MeasurementCapture,CaptureTimer,scopeScaleStep};"
 )();
 
 function fixture({disabled = [],pngFails = false,refuseStop = false} = {})
@@ -91,12 +91,8 @@ test("timer fires once, cancellation prevents capture",function()
     assert.equal(fires,1);
 });
 
-test("voice parser is exact and scale step follows 1-2-5",function()
+test("scale step follows 1-2-5",function()
 {
-    assert.deepEqual(parseScopeVoiceCommand("Capture."),{action:"capture"});
-    assert.deepEqual(parseScopeVoiceCommand("label M 02"),{action:"label",label:"M02"});
-    assert.deepEqual(parseScopeVoiceCommand("measurement zero three"),{action:"label",label:"M03"});
-    assert.equal(parseScopeVoiceCommand("do not capture"),null);
     assert.equal(scopeScaleStep(.002,true,.001,10),.001);
     assert.equal(scopeScaleStep(.002,false,.001,10),.005);
     assert.equal(scopeScaleStep(10,false,.001,10),10);

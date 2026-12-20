@@ -3,14 +3,14 @@ Standalone client-side electronics diagnostic test bench
 
 ## Oscilloscope Studio v0.4.0
 
-A standalone, dependency-free, entirely client-side HTML/JavaScript application for direct USBTMC communication with laboratory instruments. Manufacturer-independent architecture; the first supported and hardware-tested model is the RIGOL DS1202Z-E (USB VID 1AB1, PID 0517). Other USBTMC/SCPI devices can use the manual console, subject to transport compatibility.
+A standalone, entirely client-side HTML/JavaScript application for direct USBTMC communication with laboratory instruments. Manufacturer-independent architecture; the first supported and hardware-tested model is the RIGOL DS1202Z-E (USB VID 1AB1, PID 0517). Other USBTMC/SCPI devices can use the manual console, subject to transport compatibility.
 
 ### Standalone by design
 
 Oscilloscope Studio runs entirely in the browser. The browser communicates directly with the connected instrument through WebUSB. SCPI commands, screenshot acquisition and validation, waveform processing, rendering, measurement scripts, and file import/export are all handled locally.
 
 - No local or remote application server, backend, USB proxy, or middleware.
-- No server-side processing, external runtime libraries, package installation, or build step.
+- No server-side processing, remote runtime libraries, package installation, or build step.
 - No required network requests or Internet connection when running the local copy.
 - All application JavaScript and CSS are included through static classic script and stylesheet tags.
 - Measurement profiles and captured data are imported and exported using browser-native file handling.
@@ -75,6 +75,8 @@ Use [data/](data/README.md) for user-owned diagnostic session JSON, equipment in
 - res/Rigol_DS1000Z.js: Rigol-specific commands, capabilities, screenshot validation and waveform calibration.
 - res/Waveform.js: manufacturer-independent numerical waveform statistics, Canvas rendering and CSV export.
 - res/LiveRefresh.js: client-side screenshot refresh scheduling.
+- res/VoiceCommands.js: bundled English recogniser with TensorFlow.js, Speech Commands and pretrained weights. The include contains its licence and notices.
+- res/ScopeVoice.js: scope command mapping, measurement ID entry and microphone lifecycle.
 - res/Studio.js: oscilloscope console UI, file import and export.
 - res/TestBench.js: central diagnostic protocol and PCB mapping UI.
 - res/DiagnosticData.js: equipment and legacy session models, local file import/export.
@@ -167,4 +169,4 @@ See [diagnostic roadmap](docs/DIAGNOSTIC_ROADMAP.md).
 
 The scope console now has one Capture / acquire operation: stop the instrument, confirm STOP, read every enabled channel sequentially and optionally obtain a PNG. It stays stopped after capture. Both channel CSVs, the frozen display PNG and one labelled JSON measurement bundle are available independently. Live display preview remains separate from the saved evidence. This does not claim hardware-synchronized sampling or deep-memory acquisition.
 
-For hands-free probing, arm a 10-second (configurable) timer or enable local voice recognition if the browser provides on-device recognition. Enable local voice also prepares or authorizes the browser-managed English language pack when needed. Initial pack download may require Internet access; no cloud recognition fallback. Voice commands cover capture, labelling, channel selection and scale changes; choose physical scope or captured-plot zoom. See [CAPTURE_API.md](docs/CAPTURE_API.md) for the file contract, limitations and supported commands. The instrument display and numerical plot now sit side by side, with the SCPI script and logs below them.
+For hands-free probing, arm the configurable timer (10 seconds by default) or select **Enable local voice** and allow microphone access. Say **go** to capture or **stop** to cancel a countdown. The bundled recogniser works offline without a browser speech pack. Open **Voice commands** in the console for channel, zoom and ID controls. See [CAPTURE_API.md](docs/CAPTURE_API.md) for the file contract, limitations and supported commands. The instrument display and numerical plot now sit side by side, with the SCPI script and logs below them.

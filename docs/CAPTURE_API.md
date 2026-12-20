@@ -32,8 +32,22 @@ The JSON bundle may be attached as evidence to its corresponding step in an AI-p
 
 Timed capture uses a monotonic countdown (default 10 seconds, configurable 1–120). Cancel is available before expiry. The scope remains running or stopped as it was until capture starts. If an automatic live screenshot is already transferring, capture waits for it to finish; other concurrent instrument operations are not interrupted. Keep the application visible and verify the capture completion status before moving probes. A background tab may throttle timer callbacks.
 
-Voice commands use only on-device Web Speech recognition, where the browser supports processLocally and its English (en-US) speech pack. Clicking Enable local voice checks availability, invokes install() for downloadable/downloading packs, rechecks availability, and starts recognition only when available. This can authorize a previously installed pack for the current document, including after a file:// reload; already installed models are not downloaded again. The initial download may require a network connection. No developer console is required. No cloud recognition fallback. The language pack is browser-managed and only its initial download may require Internet access; the core application remains independent of it. Enable the microphone explicitly. If recognition stops or is unavailable, the timer and manual capture remain usable. Voice recognition is experimental and browser-dependent, and exact speech command matching does not guarantee recognition accuracy.
+Click **Enable local voice** to start the microphone and allow access when prompted. The console uses the bundled English 18-word model in `res/VoiceCommands.js`. Recognition runs in the browser without downloading a language pack or sending audio to a server. Manual and timed capture remain available if audio input is unavailable. Disabling voice, disconnecting the instrument or leaving the page releases the microphone and clears any pending ID. Enable voice again to resume.
 
-Supported commands: capture; cancel capture (countdown only); zoom in vertical; zoom out vertical; zoom in horizontal; zoom out horizontal; channel one; channel two; label M01 (or measurement zero one); next measurement. Voice zoom defaults to the physical scope when supported; the selector permits captured-plot zoom instead. Physical vertical zoom applies to the selected channel and uses scale readback. Horizontal zoom uses normal MAIN timebase. Scale changes use 1–2–5 steps subject to the known driver range and are read back; no raw arbitrary spoken SCPI execution. They may change instrument acquisition context, but never alter saved capture data. Plot zoom is display-only. A stopped scope may retain a prior acquisition when scales change; explicitly Run when a fresh acquisition is required.
+Speak one word at a time, pausing about a second between words. Except for countdown cancellation, the console checks that the next prediction still agrees with the recognised word. Check the displayed result before continuing. A false match can trigger a real measurement or change physical settings.
+
+| Word | Action |
+| --- | --- |
+| go | Capture using the current label and PNG setting |
+| stop | Cancel an armed countdown and discard any pending ID. This does not stop acquisition or interrupt a transfer. |
+| one / two | Select CH1 / CH2 |
+| up / down | Zoom in / out vertically |
+| right / left | Zoom in / out horizontally |
+| yes | Advance to the next measurement ID |
+| zero | Begin ID entry |
+
+During ID entry, say one to six digits, followed by **yes** to apply or **no** to discard. The first “zero” opens ID entry and is excluded from the number. For example, “zero … three … yes” sets M03 and “zero … one … two … yes” sets M12. The console ignores capture and zoom commands during entry. A seventh digit discards the pending ID.
+
+Voice zoom defaults to the physical scope when supported; the selector permits captured-plot zoom instead. Physical vertical zoom applies to the selected channel and uses scale readback. Horizontal zoom uses normal MAIN timebase. Scale changes use 1–2–5 steps subject to the known driver range and are read back; no raw arbitrary spoken SCPI execution. They may change instrument acquisition context, but never alter saved capture data. Plot zoom is display-only. A stopped scope may retain a prior acquisition when scales change; explicitly Run when a fresh acquisition is required.
 
 Always check electrical safety and probe placement. Voice and countdown control do not authorize an unsafe measurement or automatically operate probes.
