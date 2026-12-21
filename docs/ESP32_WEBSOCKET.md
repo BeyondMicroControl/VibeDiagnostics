@@ -65,7 +65,16 @@ For the official board, one option is a short USB-A host breakout with a separat
 
 Keep D+ and D− short and together. Use a standard USB-A to USB-B data cable from this host socket to the rear Rigol port. Verify polarity and about 5 V from pin 1 to pin 4 before plugging in the instrument. Keep the external 5 V output isolated from the board's 5 V rail and the Mac's USB supply. Never apply 5 V to a GPIO. Do not connect a computer to the board's native USB data pair while hosting the scope. A purpose-built powered USB host adapter that supplies downstream VBUS and blocks upstream backfeed is another option. This sketch targets a direct connection without a USB hub.
 
+### No-solder USB-C check
+
+A USB-C to USB-B data cable is suitable if the native USB-C port supports host operation and supplies downstream 5 V. Verify this in the exact board schematic or with a USB-C tester that presents a sink on CC. An empty USB-C port can legitimately read zero volts. A successful firmware start cannot verify VBUS. Keep power and Serial Monitor on the separate UART port. Do not bridge the two ports’ power pins or use a passive power injection cable.
+
 ## 4. Check the real instrument
+
+Before connecting Studio, use Serial Monitor at 115200 baud with Newline. Finish or cancel any Wi-Fi prompt first. Send `USB` to print the host state without issuing SCPI. Connecting the scope should print the enumerated vendor and product IDs and the claimed interface and endpoints. If no device appears, check the cable, power and port selection. An unsupported ID or missing bulk interface is reported separately.
+
+Send `*IDN?` to read the physical instrument identity and elapsed time. This works independently of the router and never queries the simulator. The command is blocked while Studio owns the Rigol. A failed transfer requires disconnecting and reconnecting the USB cable. The identity contains the instrument serial number, which you can redact when sharing the log.
+
 
 1. Look for **Rigol USBTMC ready** in Serial Monitor. The firmware matches USB VID/PID `1ab1:0517`, USBTMC interface class/subclass `fe:03`, alternate 0, and a pair of bulk endpoints.
 2. Choose **Rigol USB** in Studio. Enter the eight-digit Rigol code and click **Connect Wi-Fi**. Studio automatically sends only `*IDN?`. Check the model and serial against the instrument.

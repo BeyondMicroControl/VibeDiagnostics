@@ -19,6 +19,7 @@ class SerialWifi
     size_t used = 0;
     bool invalid = false, skipLF = false;
     uint32_t lastInput = 0;
+    void (*diagnostic)(bool) = nullptr;
     Preferences storage;
     bool available = false;
 
@@ -56,7 +57,9 @@ class SerialWifi
         if (stage == COMMAND)
         {
             if (!used) return;
-            if (!available) Serial.println("Wi-Fi storage unavailable. Reset the board.");
+            if (diagnostic && (!strcmp(line, "USB") || !strcmp(line, "*IDN?")))
+                diagnostic(!strcmp(line, "*IDN?"));
+            else if (!available) Serial.println("Wi-Fi storage unavailable. Reset the board.");
             else if (!strcmp(line, "WIFI"))
             {
                 stage = SSID;
@@ -67,7 +70,7 @@ class SerialWifi
                 if (storage.clear()) reboot();
                 else Serial.println("Could not clear Wi-Fi settings.");
             }
-            else Serial.println("Send WIFI to configure the router or FORGET to erase settings.");
+            else Serial.println("Commands: WIFI, FORGET, USB, *IDN?");
             return;
         }
         if (!used)
@@ -104,8 +107,9 @@ class SerialWifi
     }
 
 public:
-    bool load()
+    bool load(void (*usbCommand)(bool) = nullptr)
     {
+        diagnostic = usbCommand;
         available = storage.begin("vibe-wifi", false);
         Serial.println("Serial setup: WIFI to set router credentials, FORGET to erase and restart in AP mode.");
         if (!available || !storage.isKey("router")) return false;

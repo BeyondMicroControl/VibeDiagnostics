@@ -39,6 +39,35 @@ static uint8_t smallReply[4096];
 static uint8_t *reply = smallReply;
 static size_t capacity = sizeof(smallReply);
 
+// Called only by the serial command parser on the same task as server.loop().
+static void usbDiagnostic(bool identify)
+{
+    if (!hostStarted)
+    {
+        Serial.println("USB host unavailable. Check startup errors and reset.");
+        return;
+    }
+    port.report();
+    if (!identify || !port.ready()) return;
+    if (owner >= 0 && realScope)
+    {
+        Serial.println("Disconnect the Rigol session in Studio before a serial query.");
+        return;
+    }
+    size_t length = 0;
+    const uint32_t start = millis();
+    if (!rigol.execute('Q', "*IDN?", reply, 512, length))
+    {
+        port.invalidate();
+        Serial.println("USB identification failed. Reconnect the scope USB cable.");
+        return;
+    }
+    while (length && (reply[length - 1] == '\n' || reply[length - 1] == '\r')) --length;
+    Serial.printf("USB *IDN? (%lu ms): ", (unsigned long)(millis() - start));
+    Serial.write(reply, length);
+    Serial.println();
+}
+
 static void rejectClient(uint8_t client, const char *reason)
 {
     server.sendTXT(client, reason);
@@ -193,7 +222,8 @@ void setup()
     hostStarted = port.begin();
     if (!hostStarted) Serial.println("USB host unavailable, simulator only");
     WiFi.persistent(false);
-    stationMode = serialWifi.load();
+    Serial.println("USB commands: USB for status, *IDN? to identify the physical Rigol.");
+    stationMode = serialWifi.load(usbDiagnostic);
     if (stationMode)
     {
         WiFi.setHostname("vibescope");
