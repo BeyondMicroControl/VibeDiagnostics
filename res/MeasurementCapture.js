@@ -33,7 +33,7 @@ function MeasurementCapture()
                 channels.push({channel,status:"disabled"});
                 continue;
             }
-            const waveform = await oInstrument.getWaveform(channel);
+            const waveform = await oInstrument.getWaveform(channel,{enabledChecked:true});
             channels.push({channel,status:"captured",waveform});
             if (!(await oInstrument.getAcquisitionStatus()).isStopped)
             {

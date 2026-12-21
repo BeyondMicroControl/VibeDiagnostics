@@ -15,7 +15,7 @@ function SimulatedScope(scpi)
     this.getQuickCommands = () => oRigol.getQuickCommands();
     this.getAcquisitionStatus = () => oRigol.getAcquisitionStatus();
     this.isChannelEnabled = channel => oRigol.isChannelEnabled(channel);
-    this.getWaveform = channel => oRigol.getWaveform(channel);
+    this.getWaveform = (channel,options) => oRigol.getWaveform(channel,options);
     this.run = () => oRigol.run();
     this.stop = () => oRigol.stop();
     this.single = () => oRigol.single();
