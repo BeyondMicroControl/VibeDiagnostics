@@ -9,9 +9,15 @@ Safari opens the local [scope console](../tools/Oscilloscope.html). The ESP32-S3
 
 The simulator never forwards commands to USB. The Rigol target never substitutes synthetic data. Treat the physical bridge as experimental until the checks below pass on your board and instrument.
 
+## Onboard Wi-Fi indicator
+
+The RGB LED stays red until the ESP32 has a router connection and IP address, or a client joins its own access point. Each connection produces four green flashes in one second (125 ms on, 125 ms off), then the LED goes dark. Losing Wi-Fi immediately restores red. Opening or closing a Studio session does not affect the LED.
+
+The default is GPIO38 for [DevKitC-1 v1.1](https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32s3/esp32-s3-devkitc-1/user_guide_v1.1.html). For the original board put `#define VIBE_RGB_PIN 48` in BenchConfig.h before uploading. The separate power LED stays on.
+
 ## Choose the Wi-Fi mode
 
-The board starts as an access point when it has no saved router credentials. No network name or passphrase belongs in the source files. Remove old Wi-Fi definitions from any local BenchConfig.h before uploading. Only the optional VIBE_RIGOL_CODE setting is still used.
+The board starts as an access point when it has no saved router credentials. No network name or passphrase belongs in the source files. Remove old Wi-Fi definitions from any local BenchConfig.h before uploading. The optional BenchConfig.h can set VIBE_RIGOL_CODE and VIBE_RGB_PIN.
 
 ### Join a router through Serial Monitor
 

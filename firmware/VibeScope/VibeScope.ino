@@ -14,6 +14,12 @@
 
 #include <ESPmDNS.h>
 #include "SerialWifi.h"
+#include "WifiIndicator.h"
+#include <esp32-hal-rgb-led.h>
+
+#ifndef VIBE_RGB_PIN
+#define VIBE_RGB_PIN 38  // DevKitC-1 v1.1. Use 48 for the original board.
+#endif
 
 static SerialWifi serialWifi;
 static bool stationMode = false;
@@ -147,9 +153,31 @@ static bool stationReady()
     return true;
 }
 
+// Run independently of blocking USBTMC reads and WebSocket transfers.
+static void wifiIndicatorTask(void *)
+{
+    WifiIndicator indicator;
+    WifiIndicator::Color previous = WifiIndicator::RED;
+    for (;;)
+    {
+        const bool connected = stationMode ?
+            WiFi.status() == WL_CONNECTED && WiFi.localIP() != IPAddress() :
+            WiFi.softAPgetStationNum() > 0;
+        const auto color = indicator.update(connected, millis());
+        if (color != previous)
+        {
+            rgbLedWrite(VIBE_RGB_PIN, color == WifiIndicator::RED ? 32 : 0,
+                        color == WifiIndicator::GREEN ? 32 : 0, 0);
+            previous = color;
+        }
+        vTaskDelay(pdMS_TO_TICKS(10));
+    }
+}
+
 void setup()
 {
     Serial.begin(115200);
+    rgbLedWrite(VIBE_RGB_PIN, 32, 0, 0);
     delay(1000);
     if (psramFound())
     {
@@ -184,6 +212,8 @@ void setup()
     snprintf(code, sizeof(code), "%08lu", (unsigned long)(esp_random() % 100000000));
 #endif
 
+    if (xTaskCreate(wifiIndicatorTask, "wifi-led", 3072, nullptr, 2, nullptr) != pdPASS)
+        Serial.println("Could not start Wi-Fi indicator");
     if (stationMode) return;
     char password[17];
     snprintf(password, sizeof(password), "%08lx%08lx", (unsigned long)esp_random(), (unsigned long)esp_random());
