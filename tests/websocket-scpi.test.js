@@ -123,3 +123,50 @@ test("bridge failure, bad handshake and unexpected frames fail closed",async() =
     other.reply("OK");
     assert.equal(oTransport.connected,false);
 });
+
+test("stopped dual-channel capture needs 13 exchanges on both WebSocket targets",async() =>
+{
+    const MeasurementCapture = new Function(
+        fs.readFileSync(path.join(__dirname,"../res/MeasurementCapture.js"),"utf8")+"\nreturn MeasurementCapture;")();
+    for (const real of [false,true])
+    {
+        const {connect,oRegistry,oSCPI,oTransport} = fixture();
+        const socket = await connect(real);
+        const identity = real ? "RIGOL TECHNOLOGIES,DS1202Z-E,Z123,1.0" : "BeyondMicroControl,ESP32-S3-SIM,SIM001,1.0";
+        const {instrument} = oRegistry.select(identity,oSCPI);
+        const messages = [];
+        const replies = {
+            "Q :TRIG:STAT?":"STOP",
+            "Q :CHAN1:DISP?":"1",
+            "Q :CHAN2:DISP?":"1",
+            "Q :WAV:PRE?":"0,0,2,1,0.001,0,0,0.1,0,128"
+        };
+        socket.send = message =>
+        {
+            messages.push(message);
+            if (message.startsWith("W "))socket.reply("OK");
+            else if (message === "Q :WAV:DATA?")socket.reply(Uint8Array.of(35,49,50,128,138).buffer);
+            else socket.reply(new TextEncoder().encode(replies[message]).buffer);
+        };
+        const oCapture = new MeasurementCapture();
+        const capture = await oCapture.acquire(instrument,{label:"M01",includePNG:false});
+        const expected = ["Q :TRIG:STAT?","Q :TRIG:STAT?"];
+        for (const channel of [1,2])
+        {
+            expected.push("Q :CHAN"+channel+":DISP?",
+                "W :WAV:SOUR CHAN"+channel+";:WAV:MODE NORM;:WAV:FORM BYTE;:WAV:STAR 1;:WAV:STOP 1200",
+                "Q :WAV:PRE?","Q :WAV:DATA?","Q :TRIG:STAT?");
+            assert.deepEqual([...capture.channels[channel-1].waveform.voltage],[0,1]);
+        }
+        expected.push("Q :TRIG:STAT?");
+        assert.deepEqual(messages,expected);
+        messages.length = 0;
+        replies["Q :CHAN2:DISP?"] = "0";
+        const single = await oCapture.acquire(instrument,{label:"M02",includePNG:false});
+        assert.equal(single.channels[1].status,"disabled");
+        assert.equal(messages.filter(m => m.startsWith("W ")).length,1);
+        assert.equal(messages.filter(m => m === "Q :CHAN2:DISP?").length,1);
+        await assert.rejects(instrument.getWaveform(2),/Enable/);
+        oTransport.disconnect();
+    }
+});

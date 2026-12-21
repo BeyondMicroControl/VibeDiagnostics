@@ -541,7 +541,7 @@ function RigolDS1000Z(scpi)
         return readBool(channelPrefix(channel)+":DISP?");
     };
 
-    this.getWaveform = function(channel) { return this.waveform(channel); };
+    this.getWaveform = function(channel,options) { return this.waveform(channel,options); };
 
     this.getScreenshot = function(format = "PNG")
     {
@@ -560,23 +560,21 @@ function RigolDS1000Z(scpi)
         return this.scpi.execute("*IDN?");
     };
 
-    this.waveform = async function(channel)
+    this.waveform = async function(channel,{enabledChecked = false} = {})
     {
         if (channel !== 1 && channel !== 2)
         {
             throw Error("Select CH1 or CH2");
         }
-        const q = c => this.scpi.execute(c);
-        if (Number(await q(":CHAN"+channel+":DISP?")) !== 1)
+        // A frozen capture has just checked this channel. Standalone reads still check it.
+        if (!enabledChecked && !await this.isChannelEnabled(channel))
         {
             throw Error("Enable the selected channel on the scope first");
         }
-        await q(":WAV:SOUR CHAN"+channel);
-        await q(":WAV:MODE NORM");
-        await q(":WAV:FORM BYTE");
-        await q(":WAV:STAR 1");
-        await q(":WAV:STOP 1200");
-        const preamble = parsePreamble(await q(":WAV:PRE?"));
+        // Absolute headers keep each command independent of the preceding SCPI path.
+        await this.scpi.execute(":WAV:SOUR CHAN"+channel+
+            ";:WAV:MODE NORM;:WAV:FORM BYTE;:WAV:STAR 1;:WAV:STOP 1200");
+        const preamble = parsePreamble(await this.scpi.execute(":WAV:PRE?"));
         const bytes = await this.scpi.execute(":WAV:DATA?",{binary:true});
         return decodeWaveform(bytes,preamble,channel);
     };

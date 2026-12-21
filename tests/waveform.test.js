@@ -18,6 +18,6 @@ test("waveform command sequence",async()=>{
  const calls=[];
  const scope=new RigolDS1000Z({execute:async(c)=>{calls.push(c);if(c.endsWith(":DISP?"))return "1";if(c===":WAV:PRE?")return "0,0,2,1,0.001,0,0,0.1,0,128";if(c===":WAV:DATA?")return Uint8Array.of(128,138);}});
  const w=await scope.waveform(2);
- assert.deepEqual(calls,[":CHAN2:DISP?",":WAV:SOUR CHAN2",":WAV:MODE NORM",":WAV:FORM BYTE",":WAV:STAR 1",":WAV:STOP 1200",":WAV:PRE?",":WAV:DATA?"]);
+ assert.deepEqual(calls,[":CHAN2:DISP?",":WAV:SOUR CHAN2;:WAV:MODE NORM;:WAV:FORM BYTE;:WAV:STAR 1;:WAV:STOP 1200",":WAV:PRE?",":WAV:DATA?"]);
  assert.deepEqual([...w.voltage],[0,1]);
 });

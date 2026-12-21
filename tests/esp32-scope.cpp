@@ -94,6 +94,11 @@ int main()
     assert(run('Q', ":WAV:PRE?") == "0,0,1200,1,5e-06,0,600,0.02,0,128");
     const auto wave = run('Q', ":WAV:DATA?");
     assert(wave.size() == 1206 && wave.substr(0, 6) == "#41200");
+    run('W', ":CHAN2:DISP ON");
+    assert(run('W', ":WAV:SOUR CHAN2;:WAV:MODE NORM;:WAV:FORM BYTE;:WAV:STAR 1;:WAV:STOP 1200").empty());
+    const auto second = run('Q', ":WAV:DATA?");
+    assert(second.size() == 1206 && second != wave);
+    assert(run('Q', ":SYST:ERR?") == "0,\"No error\"");
     run('W', ":CHAN1:SCAL -1");
     assert(run('Q', ":SYST:ERR?").find("-222") == 0);
     assert(run('Q', ":SYST:ERR?") == "0,\"No error\"");
