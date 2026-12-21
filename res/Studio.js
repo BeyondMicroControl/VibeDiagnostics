@@ -54,9 +54,20 @@ function Studio()
         }
         logElement.scrollTop = logElement.scrollHeight;
     }
-    const oSCPI = new SCPI(oUSBTMC,record);
+    const oWebSocketSCPI = new WebSocketSCPI(message =>
+    {
+        record("ERR",message);
+        oLiveRefresh.stop("Disconnected");
+        resetInstrument();
+        $("identity").textContent = "No instrument";
+        $("driverStatus").textContent = message;
+        refresh();
+    });
+    let oTransport = oUSBTMC;
+    const oSCPI = new SCPI(oTransport,record);
     const oRegistry = new InstrumentRegistry();
     registerRigolDS1000Z(oRegistry);
+    registerSimulatedScope(oRegistry);
     let oInstrument = null;
     let instrumentIdentity = null;
     let driverId = null;
@@ -91,7 +102,10 @@ function Studio()
         driverId = null;
         capabilities = emptyCapabilities;
         quickCommands = {};
-        $("driverStatus").textContent = "USBTMC · direct browser connection";
+        $("driverStatus").textContent = oTransport === oUSBTMC ? "USBTMC · direct browser connection" :
+            $("socketTarget").value === "rigol" ? "Enter the code from Serial Monitor to control the real scope." :
+            "Simulator · no instrument required";
+        $("screenPlaceholder").textContent = "Connect and capture the instrument.";
         $("waveHint").textContent = "Connect a supported instrument to acquire waveforms, or use the offline demo.";
         selectChannels([]);
     }
@@ -154,13 +168,15 @@ function Studio()
         $("waveHint").textContent = oInstrument && capabilities.waveform ?
             capabilities.waveformDescription+" Stop acquisition for a stable capture if needed." :
             "Waveform acquisition is unavailable for this instrument. Offline demo remains available.";
+        $("screenPlaceholder").textContent = driverId === "esp32-s3-simulator" ?
+            "Simulator · use Capture / acquire to plot synthetic CH1 and CH2 data." : "Connect and capture the instrument.";
         selectChannels(capabilities.channels);
         record("INFO",oInstrument ? "Selected driver "+driverId : "Unrecognized model; manual SCPI only");
     }
 
     const oLiveRefresh = new LiveRefresh({
         capture:() => act(() => updateScreen("PNG",true)),
-        canCapture:() => oUSBTMC.connected && capabilities.liveScreenshot && capabilities.screenshotFormats.includes("PNG") && !isBusy,
+        canCapture:() => oTransport.connected && capabilities.liveScreenshot && capabilities.screenshotFormats.includes("PNG") && !isBusy,
         onChange:(running,reason) =>
         {
             $("liveToggle").textContent = running ? "Pause live refresh":"Start live refresh";
@@ -172,8 +188,14 @@ function Studio()
     });
     function refresh()
     {
-        $("connect").disabled = isBusy || oUSBTMC.connected;
-        $("disconnect").disabled = isBusy || !oUSBTMC.connected;
+        const locked = isBusy || oTransport.connected;
+        for (const id of ["transport","socketURL","socketTarget","socketCode","socketTimeout","connect"])
+        {
+            $(id).disabled = locked;
+        }
+        $("includePNG").disabled = oTransport.connected && !capabilities.screenshotFormats.includes("PNG");
+        $("pngChoice").hidden = $("includePNG").disabled;
+        $("disconnect").disabled = isBusy || !oTransport.connected;
         for (const el of connectedControls)
         {
             const available = (!el.dataset.format || capabilities.screenshotFormats.includes(el.dataset.format)) &&
@@ -181,7 +203,7 @@ function Studio()
                 (!el.hasAttribute("data-waveform") || capabilities.waveform) &&
                 (!el.hasAttribute("data-frozen") || capabilities.frozenCapture) &&
                 (!el.dataset.quick || Boolean(quickCommands[el.dataset.quick]));
-            el.disabled = (isBusy && !(el.id === "capture" && oLiveRefresh.running)) || !oUSBTMC.connected || !available;
+            el.disabled = (isBusy && !(el.id === "capture" && oLiveRefresh.running)) || !oTransport.connected || !available;
             if (el.dataset.quick)
             {
                 el.hidden = !available;
@@ -190,14 +212,14 @@ function Studio()
         $("load").disabled = isBusy;
         $("waveDemo").disabled = isBusy;
         $("voiceToggle").disabled = !oScopeVoice.supported;
-        $("timedCapture").disabled = isBusy || !oUSBTMC.connected || !capabilities.frozenCapture || oCaptureTimer.active;
-        $("zoomTarget").querySelector('option[value="scope"]').disabled = oUSBTMC.connected && !(capabilities.configuration?.channel && capabilities.configuration?.timebase);
+        $("timedCapture").disabled = isBusy || !oTransport.connected || !capabilities.frozenCapture || oCaptureTimer.active;
+        $("zoomTarget").querySelector('option[value="scope"]').disabled = oTransport.connected && !(capabilities.configuration?.channel && capabilities.configuration?.timebase);
         $("cancelTimer").disabled = !oCaptureTimer.active;
         refreshExports();
         // Pause must remain available while a screenshot is being received.
-        $("liveToggle").disabled = !oLiveRefresh.running && (isBusy || !oUSBTMC.connected || !capabilities.liveScreenshot || !capabilities.screenshotFormats.includes("PNG"));
-        $("status").textContent = isBusy ? "Working…":oUSBTMC.connected ? "Connected":"Disconnected";
-        $("status").dataset.connected = String(oUSBTMC.connected);
+        $("liveToggle").disabled = !oLiveRefresh.running && (isBusy || !oTransport.connected || !capabilities.liveScreenshot || !capabilities.screenshotFormats.includes("PNG"));
+        $("status").textContent = isBusy ? "Working…":oTransport.connected ? "Connected":"Disconnected";
+        $("status").dataset.connected = String(oTransport.connected);
     }
     async function act(fn)
     {
@@ -215,11 +237,12 @@ function Studio()
         catch (error)
         {
             record("ERR",error.message || error);
-            if (!oUSBTMC.connected)
+            if (!oTransport.connected)
             {
                 $("identity").textContent = "No instrument";
                 oLiveRefresh.stop("Disconnected");
                 resetInstrument();
+                if (oTransport === oWebSocketSCPI)$("driverStatus").textContent = error.message || String(error);
             }
             return false;
         }
@@ -231,7 +254,7 @@ function Studio()
             {
                 const request = pendingCapture;
                 pendingCapture = null;
-                if (oUSBTMC.connected)startCapture(request);
+                if (oTransport.connected)startCapture(request);
             }
         }
     }
@@ -244,13 +267,38 @@ function Studio()
         a.click();
         setTimeout(() => URL.revokeObjectURL(url),2000);
     }
+    function selectTransport()
+    {
+        const wireless = $("transport").value === "ws";
+        oTransport = wireless ? oWebSocketSCPI : oUSBTMC;
+        oSCPI.transport = oTransport;
+        $("socketSettings").hidden = !wireless;
+        $("socketCode").hidden = $("codeLabel").hidden = $("socketTarget").value !== "rigol";
+        $("connect").textContent = wireless ? "Connect Wi-Fi" : "Connect USB";
+        $("socketCode").value = "";
+        resetInstrument();
+        refresh();
+    }
+
+    $("transport").onchange = $("socketTarget").onchange = selectTransport;
     $("connect").onclick = () => act(async() =>
     {
         resetInstrument();
         clearCaptures();
-        const info = await oUSBTMC.connect(oRegistry.getUSBFilters());
-        record("USB",JSON.stringify(info));
-        $("identity").textContent = info.product || "USBTMC instrument";
+        if (oTransport === oUSBTMC)
+        {
+            const info = await oUSBTMC.connect(oRegistry.getUSBFilters());
+            record("USB",JSON.stringify(info));
+            $("identity").textContent = info.product || "USBTMC instrument";
+        }
+        else
+        {
+            const endpoint = $("socketURL").value.trim().replace(/\/+$/,"");
+            const address = endpoint+"/"+$("socketTarget").value;
+            const target = await oWebSocketSCPI.connect(address,$("socketCode").value,Number($("socketTimeout").value)*1000);
+            $("socketCode").value = "";
+            record("WS",target+" · "+address);
+        }
         // The only automatic SCPI command is the standard identification query.
         selectInstrument(await oSCPI.execute("*IDN?"));
     });
@@ -259,10 +307,10 @@ function Studio()
         oCaptureTimer.stop();
         oScopeVoice.stop();
         oLiveRefresh.stop("Disconnected");
-        await oUSBTMC.disconnect();
+        await oTransport.disconnect();
         resetInstrument();
         $("identity").textContent = "No instrument";
-        record("USB","Disconnected");
+        record(oTransport === oUSBTMC ? "USB" : "WS","Disconnected");
     });
     $("execute").onclick = () => act(async() =>
     {
@@ -383,7 +431,7 @@ function Studio()
             const image = new Image();
             image.src = candidate;
             await image.decode();
-            if (!oUSBTMC.connected || oInstrument !== instrument)
+            if (!oTransport.connected || oInstrument !== instrument)
             {
                 throw new Error("Instrument disconnected during capture");
             }
@@ -467,7 +515,7 @@ function Studio()
         {
             oLiveRefresh.stop();
         }
-        else if (oUSBTMC.connected && !isBusy && capabilities.liveScreenshot && capabilities.screenshotFormats.includes("PNG"))
+        else if (oTransport.connected && !isBusy && capabilities.liveScreenshot && capabilities.screenshotFormats.includes("PNG"))
         {
             liveFrames = 0;
             oLiveRefresh.start();
@@ -497,7 +545,8 @@ function Studio()
         $("waveCSV").disabled = !w;
         $("waveCSV").hidden = !demo;
         oWaveformView.setWave(w);
-        $("waveMeta").textContent = w ? (demo ? "SIMULATED — " : lastCapture.label+" — ")+"CH"+w.channel+" | "+w.time.length+" samples | "+(w.sampleInterval*1e6).toPrecision(5)+" µs/sample" : "Selected channel not captured.";
+        const simulated = demo || lastCapture?.driverId === "esp32-s3-simulator";
+        $("waveMeta").textContent = w ? (simulated ? "SIMULATED — " : "")+(demo ? "" : lastCapture.label+" — ")+"CH"+w.channel+" | "+w.time.length+" samples | "+(w.sampleInterval*1e6).toPrecision(5)+" µs/sample" : "Selected channel not captured.";
         $("waveStats").textContent = w ? Object.entries(statistics(w)).map(([k,v]) => k.toUpperCase()+" "+v.toPrecision(5)+" V").join("  |  ") : "";
     }
 
@@ -515,7 +564,7 @@ function Studio()
 
     function requestCapture(trigger)
     {
-        if (!oUSBTMC.connected || !capabilities.frozenCapture)
+        if (!oTransport.connected || !capabilities.frozenCapture)
         {
             $("captureStatus").textContent = "Connect a supported scope first.";
             return;
@@ -549,7 +598,7 @@ function Studio()
         const ok = await act(async() =>
         {
             const result = await oMeasurementCapture.acquire(instrument,{...request,identity:instrumentIdentity,driverId});
-            if (oInstrument !== instrument || !oUSBTMC.connected)throw new Error("Instrument disconnected during capture");
+            if (oInstrument !== instrument || !oTransport.connected)throw new Error("Instrument disconnected during capture");
             // Browser-decode PNG before publishing; keep valid numerical evidence if PNG fails.
             if (result.screenshot)
             {
@@ -588,7 +637,7 @@ function Studio()
                 $("screenStatus").textContent = "No PNG for "+result.label;
             }
             $("saveRaw").hidden = true;
-            if (oInstrument !== instrument || !oUSBTMC.connected)throw new Error("Instrument disconnected before publishing capture");
+            if (oInstrument !== instrument || !oTransport.connected)throw new Error("Instrument disconnected before publishing capture");
             lastCapture = result;
             if (!selectedWave())$("waveChannel").value = result.channels.find(entry => entry.waveform).channel;
             showWave(selectedWave());
@@ -628,7 +677,18 @@ function Studio()
             oScopeVoice.start();
         }
     };
-    window.addEventListener("pagehide", () => oScopeVoice.stop());
+    window.addEventListener("pagehide",() =>
+    {
+        oScopeVoice.stop();
+        if (oTransport === oWebSocketSCPI)
+        {
+            oWebSocketSCPI.disconnect();
+            oLiveRefresh.stop("Disconnected");
+            resetInstrument();
+            $("identity").textContent = "No instrument";
+            refresh();
+        }
+    });
 
     function applyZoom()
     {
@@ -637,7 +697,7 @@ function Studio()
 
     async function zoomInstrument(action)
     {
-        if (!oUSBTMC.connected || !oInstrument || !capabilities.configuration)
+        if (!oTransport.connected || !oInstrument || !capabilities.configuration)
         {
             $("captureStatus").textContent = "Physical zoom requires a supported connected scope. Select Captured plot for offline zoom.";
             return;
@@ -751,7 +811,8 @@ function Studio()
     function exportChannel(channel)
     {
         const wave = lastCapture?.channels.find(entry => entry.channel === channel)?.waveform;
-        if (wave)download("CH"+channel+"-waveform-"+lastCapture.label+".csv",new Blob([waveformCSV(wave)],{type:"text/csv"}));
+        const prefix = lastCapture?.driverId === "esp32-s3-simulator" ? "simulated-" : "";
+        if (wave)download(prefix+"CH"+channel+"-waveform-"+lastCapture.label+".csv",new Blob([waveformCSV(wave)],{type:"text/csv"}));
     }
     $("csv1").onclick = () => exportChannel(1);
     $("csv2").onclick = () => exportChannel(2);
@@ -771,7 +832,8 @@ function Studio()
         try
         {
             const document = await oMeasurementCapture.export(capture);
-            download("measurement-"+capture.label+".json",new Blob([JSON.stringify(document,null,2)],{type:"application/json"}));
+            const prefix = capture.driverId === "esp32-s3-simulator" ? "simulated-" : "";
+            download(prefix+"measurement-"+capture.label+".json",new Blob([JSON.stringify(document,null,2)],{type:"application/json"}));
         }
         catch (error) { $("captureStatus").textContent = error.message; }
     };
@@ -784,7 +846,7 @@ function Studio()
     $("export").onclick = () => download("oscilloscope-log.json",new Blob([JSON.stringify({profile,identity:$("identity").textContent,driverId,droppedLogEntries,entries:log},null,2)],{type:"application/json"}));
     navigator.usb?.addEventListener("disconnect",event =>
     {
-        if (event.device === oUSBTMC.device)
+        if (oTransport === oUSBTMC && event.device === oUSBTMC.device)
         {
             oUSBTMC.device = null;
             oCaptureTimer.stop();
@@ -798,9 +860,11 @@ function Studio()
     });
     if (!navigator.usb || !globalThis.isSecureContext)
     {
-        record("INFO","WebUSB unavailable. Use a WebUSB-capable browser and allow USB access; offline demo remains available.");
+        $("transport").value = "ws";
+        $("transport").querySelector('option[value="usb"]').disabled = true;
+        record("INFO","WebUSB unavailable. Use Wi-Fi or the offline demo.");
     }
-    resetInstrument();
+    selectTransport();
     try
     {
         const oURL = new StudioURL();

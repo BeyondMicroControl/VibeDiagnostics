@@ -90,3 +90,10 @@ body:has(.capture-toolbar) header {padding-top:10px;padding-bottom:10px}
 body:has(.capture-toolbar) main {gap:10px}
 body:has(.capture-toolbar) .connection {padding:8px 14px}
 @media(max-width:850px){.capture-grid{grid-template-columns:1fr}}
+
+.connection label {margin:0}
+.connection .buttons {min-width:0}
+#socketURL {width:23ch;max-width:100%}
+#socketCode {width:12ch}
+#socketTimeout {width:75px}
+.connection > div:has(#identity) {min-width:0}

@@ -2,11 +2,22 @@
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Oscilloscope Studio</title><link rel="stylesheet" href="../res/studio.css"></head>
 <body>
-<header><div><h1>Oscilloscope console <small>0.4.0</small></h1><p>BeyondMicroControl / WebUSB instrument console</p></div><nav><a href="../index.html">Return to test bench</a></nav><div id="status" role="status">Disconnected</div></header>
+<header><div><h1>Oscilloscope console <small>0.4.0</small></h1><p>BeyondMicroControl / USB and Wi-Fi instrument console</p></div><nav><a href="../index.html">Return to test bench</a></nav><div id="status" role="status">Disconnected</div></header>
 <main>
-<section class="connection"><div><strong id="identity">No instrument</strong><p><span id="driverStatus">USBTMC · direct browser connection</span></p></div><div class="buttons"><button id="connect">Connect USB</button><button id="disconnect" class="secondary">Disconnect</button></div></section>
+<section class="connection">
+<div class="buttons">
+<label for="transport">Connection</label>
+<select id="transport"><option value="usb">USB · WebUSB</option><option value="ws">Wi-Fi · WebSocket</option></select>
+<div id="socketSettings" class="buttons" hidden>
+<label for="socketURL">Endpoint</label><input id="socketURL" type="url" spellcheck="false" autocomplete="off" value="ws://192.168.4.1:81">
+<label for="socketTarget">Target</label><select id="socketTarget"><option value="sim">Simulator</option><option value="rigol">Rigol USB</option></select>
+<label id="codeLabel" for="socketCode" hidden>Rigol code</label><input id="socketCode" type="password" autocomplete="off" inputmode="numeric" maxlength="8" hidden>
+<label for="socketTimeout">Timeout (s)</label><input id="socketTimeout" type="number" min="1" max="120" value="15">
+</div>
+</div>
+<div><strong id="identity">No instrument</strong><p><span id="driverStatus">Select a connection</span></p></div><div class="buttons"><button id="connect">Connect USB</button><button id="disconnect" class="secondary">Disconnect</button></div></section>
 <section class="capture-toolbar">
-<div class="buttons"><label for="measurementLabel">Measurement</label><input id="measurementLabel" value="M01" maxlength="40"><button id="nextLabel" class="secondary">Next ID</button><button id="capture" data-connected data-frozen>Capture / acquire</button><button id="bundle" class="secondary" disabled>Download JSON</button><label class="capture-check"><input id="includePNG" type="checkbox" checked> Include PNG</label></div>
+<div class="buttons"><label for="measurementLabel">Measurement</label><input id="measurementLabel" value="M01" maxlength="40"><button id="nextLabel" class="secondary">Next ID</button><button id="capture" data-connected data-frozen>Capture / acquire</button><button id="bundle" class="secondary" disabled>Download JSON</button><label class="capture-check" id="pngChoice"><input id="includePNG" type="checkbox" checked> Include PNG</label></div>
 <div class="buttons"><button id="timedCapture" class="secondary" data-connected data-frozen>Timed capture</button><input id="timerSeconds" type="number" min="1" max="120" step="1" value="10" aria-label="Countdown seconds"><span>s</span><button id="cancelTimer" class="secondary" disabled>Cancel timer</button><strong id="countdown" role="status"></strong><button id="voiceToggle" class="secondary" aria-pressed="false">Enable local voice</button><label for="zoomTarget">Voice zoom</label><select id="zoomTarget"><option value="scope">Physical scope</option><option value="plot">Captured plot</option></select><span id="voiceStatus" class="hint" role="status">Voice off</span></div>
 <details class="hint">
     <summary>Voice commands</summary>
@@ -32,16 +43,18 @@
 <p class="hint">Queries automatically read the response. Other commands only write.</p>
 <div class="quick"><button class="secondary" data-connected data-command="*IDN?">Identify</button><button class="secondary" data-connected data-quick="error" hidden>Error status</button><button class="secondary" data-connected data-quick="trigger" hidden>Trigger status</button><button class="secondary" data-connected data-quick="timebase" hidden>Timebase</button><button class="secondary" data-connected data-quick="ch1Scale" hidden>CH1 scale</button><button class="secondary" data-connected data-quick="ch1Frequency" hidden>CH1 frequency</button><button class="secondary" data-connected data-quick="run" hidden>Run</button><button class="secondary" data-connected data-quick="stop" hidden>Stop</button></div>
 <hr><h2>Measurement script</h2><p id="profile" class="hint">One SCPI message per line. Review imported commands before execution.</p><label for="script">Script</label><textarea id="script" rows="8" spellcheck="false">*IDN?</textarea><div class="buttons"><button id="runScript" data-connected>Run script</button><button id="load" class="secondary">Import JSON / SCPI</button><input id="file" type="file" accept=".json,.txt,.scpi" hidden></div></section>
-<section><div class="sectionhead"><h2>Communication log</h2><div class="buttons"><button id="clear" class="secondary">Clear</button><button id="export" class="secondary">Export JSON</button></div></div><pre id="log" tabindex="0" aria-label="Communication log"></pre><p class="hint">USB transfer failure closes the connection; reconnect before retrying. Instrument command errors may require a separate error query.</p></section>
+<section><div class="sectionhead"><h2>Communication log</h2><div class="buttons"><button id="clear" class="secondary">Clear</button><button id="export" class="secondary">Export JSON</button></div></div><pre id="log" tabindex="0" aria-label="Communication log"></pre><p class="hint">Reconnect after a transfer failure. Instrument command errors may require a separate error query.</p></section>
 </div>
 
 
 </main><footer>Local instrument access only · No telemetry or external dependencies</footer>
 <script src="../res/USBTMC.js"></script>
+<script src="../res/WebSocketSCPI.js"></script>
 <script src="../res/SCPI.js"></script>
 <script src="../res/Waveform.js"></script>
 <script src="../res/InstrumentRegistry.js"></script>
 <script src="../res/Rigol_DS1000Z.js"></script>
+<script src="../res/SimulatedScope.js"></script>
 <script src="../res/LiveRefresh.js"></script>
 <script src="../res/StudioURL.js"></script>
 <script src="../res/MeasurementCapture.js"></script>
