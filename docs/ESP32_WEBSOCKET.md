@@ -1,6 +1,6 @@
 # Oscilloscope Studio over Wi-Fi
 
-Safari opens the local [scope console](../tools/Oscilloscope.html). The ESP32-S3 hosts a WebSocket on port 81 and creates a dedicated Wi-Fi network. No application server, USB driver or helper runs on the Mac. The board supports one connection at a time.
+Safari opens the local [scope console](../tools/Oscilloscope.html). The ESP32-S3 hosts a WebSocket on port 81 and either creates a dedicated Wi-Fi network or joins your router. No application server, USB driver or helper runs on the Mac. The board supports one connection at a time.
 
 | Studio target | What the ESP32 does | Expected identification |
 | --- | --- | --- |
@@ -9,16 +9,33 @@ Safari opens the local [scope console](../tools/Oscilloscope.html). The ESP32-S3
 
 The simulator never forwards commands to USB. The Rigol target never substitutes synthetic data. Treat the physical bridge as experimental until the checks below pass on your board and instrument.
 
+## Choose the Wi-Fi mode
+
+**Access point (default)** — Keep the sketch unchanged to join VibeScope-S3 directly from the Mac.
+
+**Router client (station mode)** — Create a private `BenchConfig.h` in the same folder as `VibeScope.ino` before uploading. Replace both example values locally.
+
+```cpp
+#define VIBE_STA_SSID "Your network name"
+#define VIBE_STA_PASSWORD "Your router passphrase"
+```
+
+Use a trusted 2.4 GHz personal Wi-Fi network with an 8–63 byte passphrase. Keep the header and compiled binary private. Git ignores the header. An optional `VIBE_RIGOL_CODE` can set a fixed eight-digit code independently of either Wi-Fi mode. The router password is never printed by the sketch.
+
+The board obtains an address via DHCP. Keep the Mac on the same LAN. In Studio use **ws://vibescope.local:81** or the numeric endpoint printed by Serial Monitor. If multicast DNS fails, use the IP address or reserve a DHCP address on the router. Guest network isolation can prevent access.
+
+The ESP32 retries joining the router without starting an access point. If the connection drops or the IP changes, reconnect Studio manually after Wi-Fi returns. To restore access-point mode remove both STA definitions and upload again.
+
 ## 1. Upload the sketch
 
 1. Download the whole branch and unzip it. Keep the four files in [firmware/VibeScope](../firmware/VibeScope) together. Open [VibeScope.ino](../firmware/VibeScope/VibeScope.ino) in Arduino IDE.
 2. Install **esp32 by Espressif Systems** in Boards Manager and **WebSockets by Markus Sattler** in Library Manager. The target versions are [3.3.5](https://github.com/espressif/arduino-esp32/releases/tag/3.3.5) and [2.7.2](https://github.com/Links2004/arduinoWebSockets/releases/tag/2.7.2). The core supplies the ESP-IDF USB Host Library.
 3. Select **ESP32S3 Dev Module**, **16 MB flash**, **OPI PSRAM**, **USB CDC On Boot disabled** and **UART0** upload. Leave native USB free of TinyUSB device, DFU and MSC functions. Use the board's **USB-to-UART** connector for programming, power and logs. Leave the Rigol unplugged during this test.
-4. Open Serial Monitor at **115200 baud** and press Reset. Record the Wi-Fi password, endpoint and eight-digit Rigol code. The large reply buffer should report 2097152 bytes. If it reports 4096, check OPI PSRAM before attempting screenshots.
+4. Open Serial Monitor at **115200 baud** and press Reset. Record the endpoint and eight-digit Rigol code. Access-point mode also prints its Wi-Fi password. The large reply buffer should report 2097152 bytes. If it reports 4096, check OPI PSRAM before attempting screenshots.
 
 ## 2. Verify the Wi-Fi link without the scope
 
-1. Join **VibeScope-S3** on the Mac. Use the Wi-Fi password printed at boot. This network has no Internet access. Stay on it during the test.
+1. In router mode stay on your LAN. In access-point mode join **VibeScope-S3** on the Mac. Use the Wi-Fi password printed at boot. This network has no Internet access. Stay on it during the test.
 2. Open the downloaded **tools/Oscilloscope.html** in Safari from Finder, or choose **Scope console** in the local test bench. Use the local file for the board's plain WebSocket. The HTTPS edition requires a trusted secure WebSocket endpoint.
 3. Choose **Wi-Fi · WebSocket**, enter **`ws://192.168.4.1:81`** (or the base endpoint printed by the board), select **Simulator** and click **Connect Wi-Fi**. Studio appends the target path. Allow local network access if prompted. Connection settings stay in this page. No connection is attempted at startup.
 4. Check the identity, then use **Import JSON / SCPI** with [data/read-only.json](../data/read-only.json), review it and click **Run script**. Both channel display queries should return 1, the initial timebase 0.001, trigger state RUN and error code 0.
@@ -52,14 +69,14 @@ Keep D+ and D− short and together. Use a standard USB-A to USB-B data cable fr
 
 ## Untethered operation and limits
 
-By default each reset generates new credentials. For standalone power after programming, create a private `BenchConfig.h` beside the sketch, define both values below, replace the placeholders locally and re-upload. Use a unique 12–63 character ASCII password and exactly eight decimal digits. The file is ignored by Git. Keep the serial output and the compiled firmware private.
+Each reset generates a fresh Rigol code and, in access-point mode, a fresh AP password unless overridden. For standalone power after programming, create a private `BenchConfig.h` beside the sketch, define both values below, replace the placeholders locally and re-upload. Use a unique 12–63 character ASCII password and exactly eight decimal digits. The file is ignored by Git. Keep the serial output and the compiled firmware private.
 
 ```cpp
 #define VIBE_AP_PASSWORD "replace-with-your-own-password"
 #define VIBE_RIGOL_CODE "12345678"
 ```
 
-The board uses a private access point, one Wi-Fi station and one socket. Plain `ws://` has no TLS. Use a trusted, isolated bench network and only enter the code for your own board. Do not expose port 81 to the Internet. If Safari cannot connect, check local network permission, the current Wi-Fi password, the endpoint and any other open console. The connection timeout and each request timeout are configurable from 1 to 120 seconds. Each USB transfer has a separate four-second deadline.
+Both modes accept one active Studio session. On a shared LAN other devices can access the simulator and attempt pairing with the scope. Plain `ws://` has no TLS. Use a trusted, isolated bench network and only enter the code for your own board. Do not expose port 81 to the Internet. If Safari cannot connect, check local network permission, the current Wi-Fi password, the endpoint and any other open console. The connection timeout and each request timeout are configurable from 1 to 120 seconds. Each USB transfer has a separate four-second deadline.
 
 ### Wire protocol
 
