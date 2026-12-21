@@ -11,24 +11,24 @@ The simulator never forwards commands to USB. The Rigol target never substitutes
 
 ## Choose the Wi-Fi mode
 
-**Access point (default)** — Keep the sketch unchanged to join VibeScope-S3 directly from the Mac.
+The board starts as an access point when it has no saved router credentials. No network name or passphrase belongs in the source files. Remove old Wi-Fi definitions from any local BenchConfig.h before uploading. Only the optional VIBE_RIGOL_CODE setting is still used.
 
-**Router client (station mode)** — Create a private `BenchConfig.h` in the same folder as `VibeScope.ino` before uploading. Replace both example values locally.
+### Join a router through Serial Monitor
 
-```cpp
-#define VIBE_STA_SSID "Your network name"
-#define VIBE_STA_PASSWORD "Your router passphrase"
-```
+1. Upload the firmware as described below. Disconnect Studio and open the UART Serial Monitor at **115200 baud**. Select **Newline**, **Carriage return** or **Both NL & CR**.
+2. Send `WIFI` on its own line. At each prompt send one value without quotes. Enter the 2.4 GHz router SSID (1–32 bytes), then the personal Wi-Fi passphrase (8–63 bytes). Spaces are preserved. An empty line cancels entry. The prompt expires after two minutes of inactivity.
+3. The board saves the pair in ESP32 Preferences (NVS) and restarts. Settings survive power loss. They are saved before authentication. If the board cannot join, send `WIFI` again to correct them, even while it retries.
+4. Send `FORGET` at the command prompt to clear the saved pair and restart in access-point mode. Disconnect Studio first because a restart terminates active sessions.
 
-Use a trusted 2.4 GHz personal Wi-Fi network with an 8–63 byte passphrase. Keep the header and compiled binary private. Git ignores the header. An optional `VIBE_RIGOL_CODE` can set a fixed eight-digit code independently of either Wi-Fi mode. The router password is never printed by the sketch.
+The sketch does not echo the router credentials. Serial Monitor may show or retain sent text. Use a private terminal and keep physical access controlled. Standard NVS storage should be treated as unencrypted. FORGET removes the active setting without guaranteeing forensic erasure.
 
 The board obtains an address via DHCP. Keep the Mac on the same LAN. In Studio use **ws://vibescope.local:81** or the numeric endpoint printed by Serial Monitor. If multicast DNS fails, use the IP address or reserve a DHCP address on the router. Guest network isolation can prevent access.
 
-The ESP32 retries joining the router without starting an access point. If the connection drops or the IP changes, reconnect Studio manually after Wi-Fi returns. To restore access-point mode remove both STA definitions and upload again.
+The ESP32 retries joining the router without starting an access point. If the connection drops or the IP changes, reconnect Studio manually after Wi-Fi returns. Send `FORGET` to return to access-point mode without uploading again.
 
 ## 1. Upload the sketch
 
-1. Download the whole branch and unzip it. Keep the four files in [firmware/VibeScope](../firmware/VibeScope) together. Open [VibeScope.ino](../firmware/VibeScope/VibeScope.ino) in Arduino IDE.
+1. Download the whole branch and unzip it. Keep all files in [firmware/VibeScope](../firmware/VibeScope) together. Open [VibeScope.ino](../firmware/VibeScope/VibeScope.ino) in Arduino IDE.
 2. Install **esp32 by Espressif Systems** in Boards Manager and **WebSockets by Markus Sattler** in Library Manager. The target versions are [3.3.5](https://github.com/espressif/arduino-esp32/releases/tag/3.3.5) and [2.7.2](https://github.com/Links2004/arduinoWebSockets/releases/tag/2.7.2). The core supplies the ESP-IDF USB Host Library.
 3. Select **ESP32S3 Dev Module**, **16 MB flash**, **OPI PSRAM**, **USB CDC On Boot disabled** and **UART0** upload. Leave native USB free of TinyUSB device, DFU and MSC functions. Use the board's **USB-to-UART** connector for programming, power and logs. Leave the Rigol unplugged during this test.
 4. Open Serial Monitor at **115200 baud** and press Reset. Record the endpoint and eight-digit Rigol code. Access-point mode also prints its Wi-Fi password. The large reply buffer should report 2097152 bytes. If it reports 4096, check OPI PSRAM before attempting screenshots.
@@ -69,12 +69,7 @@ Keep D+ and D− short and together. Use a standard USB-A to USB-B data cable fr
 
 ## Untethered operation and limits
 
-Each reset generates a fresh Rigol code and, in access-point mode, a fresh AP password unless overridden. For standalone power after programming, create a private `BenchConfig.h` beside the sketch, define both values below, replace the placeholders locally and re-upload. Use a unique 12–63 character ASCII password and exactly eight decimal digits. The file is ignored by Git. Keep the serial output and the compiled firmware private.
-
-```cpp
-#define VIBE_AP_PASSWORD "replace-with-your-own-password"
-#define VIBE_RIGOL_CODE "12345678"
-```
+The board generates a fresh access-point password when starting in AP mode. The Rigol code also changes on restart unless a private BenchConfig.h defines VIBE_RIGOL_CODE as an eight-digit string. Keep serial output private.
 
 Both modes accept one active Studio session. On a shared LAN other devices can access the simulator and attempt pairing with the scope. Plain `ws://` has no TLS. Use a trusted, isolated bench network and only enter the code for your own board. Do not expose port 81 to the Internet. If Safari cannot connect, check local network permission, the current Wi-Fi password, the endpoint and any other open console. The connection timeout and each request timeout are configurable from 1 to 120 seconds. Each USB transfer has a separate four-second deadline.
 

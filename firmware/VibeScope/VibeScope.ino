@@ -12,17 +12,14 @@
 #include "BenchConfig.h"
 #endif
 
-#if defined(VIBE_STA_SSID) != defined(VIBE_STA_PASSWORD)
-#error "Define both VIBE_STA_SSID and VIBE_STA_PASSWORD for router mode"
-#endif
-#ifdef VIBE_STA_SSID
 #include <ESPmDNS.h>
-static_assert(sizeof(VIBE_STA_SSID) > 1 && sizeof(VIBE_STA_SSID) <= 33, "Check router SSID");
-static_assert(sizeof(VIBE_STA_PASSWORD) >= 9 && sizeof(VIBE_STA_PASSWORD) <= 64, "Use an 8-63 byte Wi-Fi passphrase");
+#include "SerialWifi.h"
+
+static SerialWifi serialWifi;
+static bool stationMode = false;
 static IPAddress boundIP;
 static uint32_t lastAttempt;
 static bool mdnsStarted = false;
-#endif
 
 static WebSocketsServer server(81);
 static RigolPort port;
@@ -115,7 +112,6 @@ static void startServer(IPAddress ip)
     Serial.printf("Endpoint: ws://%s:81   Rigol code: %s\n", ip.toString().c_str(), code);
 }
 
-#ifdef VIBE_STA_SSID
 // Run network transitions on the same task as the WebSocket and USB clients.
 static bool stationReady()
 {
@@ -150,7 +146,6 @@ static bool stationReady()
     }
     return true;
 }
-#endif
 
 void setup()
 {
@@ -169,17 +164,18 @@ void setup()
     Serial.printf("Response capacity: %u bytes\n", unsigned(capacity));
     hostStarted = port.begin();
     if (!hostStarted) Serial.println("USB host unavailable, simulator only");
-#ifdef VIBE_STA_SSID
     WiFi.persistent(false);
-    WiFi.setHostname("vibescope");
-    WiFi.mode(WIFI_STA);
-    WiFi.setAutoReconnect(true);
-    lastAttempt = millis();
-    WiFi.begin(VIBE_STA_SSID, VIBE_STA_PASSWORD);
-    Serial.println("Joining router in station mode...");
-#else
-    WiFi.mode(WIFI_AP);
-#endif
+    stationMode = serialWifi.load();
+    if (stationMode)
+    {
+        WiFi.setHostname("vibescope");
+        WiFi.mode(WIFI_STA);
+        WiFi.setAutoReconnect(true);
+        lastAttempt = millis();
+        serialWifi.connect();
+        Serial.println("Joining router. Send WIFI to change credentials.");
+    }
+    else WiFi.mode(WIFI_AP);
 
 #ifdef VIBE_RIGOL_CODE
     static_assert(sizeof(VIBE_RIGOL_CODE) == 9, "Use an eight-digit Rigol code");
@@ -188,34 +184,31 @@ void setup()
     snprintf(code, sizeof(code), "%08lu", (unsigned long)(esp_random() % 100000000));
 #endif
 
-#ifndef VIBE_STA_SSID
-#ifdef VIBE_AP_PASSWORD
-    static const char password[] = VIBE_AP_PASSWORD;
-    static_assert(sizeof(password) >= 13 && sizeof(password) <= 64, "Use a 12-63 character Wi-Fi password");
-#else
+    if (stationMode) return;
     char password[17];
     snprintf(password, sizeof(password), "%08lx%08lx", (unsigned long)esp_random(), (unsigned long)esp_random());
-#endif
     if (!WiFi.softAP("VibeScope-S3", password, 1, false, 1))
     {
-        Serial.println("Wi-Fi AP failed. Reset the board.");
-        while (true) delay(1000);
+        Serial.println("Wi-Fi AP failed. Send WIFI to configure the router.");
+        while (true)
+        {
+            serialWifi.poll();
+            delay(10);
+        }
     }
     Serial.printf("Wi-Fi: VibeScope-S3   Password: %s\n", password);
     startServer(WiFi.softAPIP());
-#endif
 }
 
 void loop()
 {
     if (hostStarted) port.poll();
-#ifdef VIBE_STA_SSID
-    if (!stationReady())
+    serialWifi.poll();
+    if (stationMode && !stationReady())
     {
         delay(10);
         return;
     }
-#endif
     if (owner >= 0)
     {
         if (!paired && millis() - openedAt > 5000) server.disconnect(owner);
