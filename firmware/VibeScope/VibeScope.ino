@@ -24,7 +24,7 @@
 static SerialWifi serialWifi;
 static bool stationMode = false;
 static IPAddress boundIP;
-static uint32_t lastAttempt;
+static uint32_t lastReport;
 static bool mdnsStarted = false;
 
 static WebSocketsServer server(81);
@@ -134,11 +134,11 @@ static bool stationReady()
     }
     if (ip == IPAddress())
     {
-        if (millis() - lastAttempt >= 20000)
+        if (millis() - lastReport >= 20000)
         {
-            lastAttempt = millis();
-            Serial.println("Waiting for router. Retrying Wi-Fi connection.");
-            WiFi.reconnect();
+            lastReport = millis();
+            Serial.printf("Waiting for router IP (Wi-Fi status %d). Send WIFI to change credentials.\n",
+                          int(WiFi.status()));
         }
         return false;
     }
@@ -199,7 +199,24 @@ void setup()
         WiFi.setHostname("vibescope");
         WiFi.mode(WIFI_STA);
         WiFi.setAutoReconnect(true);
-        lastAttempt = millis();
+        // Let the Arduino Wi-Fi driver own retries. A missing IP can also mean
+        // association is still in progress or DHCP has not completed yet.
+        WiFi.onEvent([](arduino_event_id_t event, arduino_event_info_t info)
+        {
+            if (event == ARDUINO_EVENT_WIFI_STA_CONNECTED)
+                Serial.println("Router associated. Waiting for DHCP.");
+            else if (event == ARDUINO_EVENT_WIFI_STA_DISCONNECTED)
+            {
+                const int reason = info.wifi_sta_disconnected.reason;
+                Serial.printf("Router disconnected (reason %d).\n", reason);
+                if (reason == WIFI_REASON_NO_AP_FOUND)
+                    Serial.println("Network not found. Check the SSID and 2.4 GHz coverage.");
+                else if (reason == WIFI_REASON_AUTH_FAIL || reason == WIFI_REASON_HANDSHAKE_TIMEOUT ||
+                         reason == WIFI_REASON_4WAY_HANDSHAKE_TIMEOUT)
+                    Serial.println("Authentication or handshake failed. Check router security and passphrase.");
+            }
+        });
+        lastReport = millis();
         serialWifi.connect();
         Serial.println("Joining router. Send WIFI to change credentials.");
     }
