@@ -6,3 +6,6 @@
 !/data/read-only.json
 !/data/example-session.json
 /prep
+
+# Optional private Wi-Fi and Rigol credentials
+/firmware/VibeScope/BenchConfig.h

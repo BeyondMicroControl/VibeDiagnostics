@@ -3,15 +3,15 @@ Standalone client-side electronics diagnostic test bench
 
 ## Oscilloscope Studio v0.4.0
 
-A standalone, entirely client-side HTML/JavaScript application for direct USBTMC communication with laboratory instruments. Manufacturer-independent architecture; the first supported and hardware-tested model is the RIGOL DS1202Z-E (USB VID 1AB1, PID 0517). Other USBTMC/SCPI devices can use the manual console, subject to transport compatibility.
+A standalone, entirely client-side HTML/JavaScript application for communicating with laboratory instruments via WebUSB or an ESP32-S3 Wi-Fi bridge. Manufacturer-independent architecture; the first supported and hardware-tested model is the RIGOL DS1202Z-E (USB VID 1AB1, PID 0517). Other USBTMC/SCPI devices can use the manual console, subject to transport compatibility.
 
 ### Standalone by design
 
-Oscilloscope Studio runs entirely in the browser. The browser communicates directly with the connected instrument through WebUSB. SCPI commands, screenshot acquisition and validation, waveform processing, rendering, measurement scripts, and file import/export are all handled locally.
+Oscilloscope Studio runs entirely in the browser. The browser connects via WebUSB or a WebSocket on the ESP32-S3. SCPI commands, screenshot acquisition and validation, waveform processing, rendering, measurement scripts, and file import/export are all handled locally.
 
-- No local or remote application server, backend, USB proxy, or middleware.
+- No application server or USB software on the Mac. In Wi-Fi mode the ESP32 hosts the socket and handles USBTMC.
 - No server-side processing, remote runtime libraries, package installation, or build step.
-- No required network requests or Internet connection when running the local copy.
+- The local copy needs no Internet access. Wi-Fi mode uses the board’s local network.
 - All application JavaScript and CSS are included through static classic script and stylesheet tags.
 - Measurement profiles and captured data are imported and exported using browser-native file handling.
 
@@ -21,7 +21,7 @@ The application consists of ordinary HTML, JavaScript and CSS files. Keep the di
 
 1. Download or clone the repository, or copy its files from an existing local installation.
 2. Open `index.html` directly to enter the diagnostic test bench. The application runs from a `file://` URL. Only direct USB instrument control needs a WebUSB-capable browser.
-3. Connect the oscilloscope via USB and grant access when the browser prompts you.
+3. Choose direct USB, or follow the [ESP32-S3 Wi-Fi setup](docs/ESP32_WEBSOCKET.md) for Safari.
 
 No server needs to be started. No Python, Node.js, npm, or command-line tools are required to run the application. Browser/OS support and USB device permissions still apply; WebUSB availability from local files depends on browser security policy.
 
@@ -33,7 +33,11 @@ GitHub Pages is an optional static distribution of the same client-side HTML, Ja
 
 The hosted edition is a convenience, not a dependency of the standalone application.
 
-### Connect the instrument
+### Connect over Wi-Fi from Safari
+
+The [VibeScope Arduino sketch](firmware/VibeScope/VibeScope.ino) offers a two-channel simulator and a separate USB host bridge to the Rigol DS1202Z-E. Start with **Wi-Fi · WebSocket → Simulator** in the local scope console. Switch to **Rigol USB** only after checking the host adapter and VBUS. See [wiring, Arduino settings and the bench test](docs/ESP32_WEBSOCKET.md).
+
+### Connect the instrument directly via USB
 
 Disconnect WebUSBTMC, Ultra Sigma, and any VM that holds the USB device. Use the rear USB device port; choose Computer for the USB device setting where applicable. Open Oscilloscope console from the test bench, click Connect USB and select your USBTMC instrument. Studio queries *IDN? automatically and selects a registered driver by manufacturer and model. The Rigol USB descriptor may identify it as DS1000Z Series rather than the precise model. Unsupported or unrecognized instruments are restricted to the manual SCPI console and offline demo; model-specific controls stay disabled.
 
@@ -69,6 +73,7 @@ VibeDiagnostics/
 Use [data/](data/README.md) for user-owned diagnostic session JSON, equipment inventory JSON, SCPI profiles, PCB photographs, annotated images, waveform CSV and logs. Select this directory explicitly in the browser's open/save workflow. Downloads may initially go to the browser's configured download location; the application does not have unrestricted filesystem access. The data directory is not a startup dependency and is never automatically fetched. Local user data is excluded from Git by default; only the documentation and example profile are tracked.
 
 
+- res/WebSocketSCPI.js and res/SimulatedScope.js handle ESP32 exchanges and simulated capture.
 - res/USBTMC.js: interface discovery, bulk endpoints, USBTMC framing, EOM response assembly, timeout and disconnect handling.
 - res/SCPI.js: text commands, binary blocks, sequential scripts and logging.
 - res/InstrumentRegistry.js: USBTMC discovery filters, identity parsing and driver registration/selection.
@@ -154,7 +159,7 @@ Open the session at index.html, follow each step, record the actual results, att
 
 - tools/ToolManager.html: standalone equipment inventory and specification editor.
 - tools/ComponentID.html: offline marking and resistor band helper.
-- tools/Oscilloscope.html: standalone USB oscilloscope console; staged launch from a storyboard step.
+- tools/Oscilloscope.html: standalone USB and Wi-Fi oscilloscope console; staged launch from a storyboard step.
 - data/example-session.json: complete text-only demonstration.
 - docs/SESSION_API.md: exact versioned session format, authoring rules, limits and examples for AI exchange.
 
