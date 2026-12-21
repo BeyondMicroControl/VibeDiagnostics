@@ -13,6 +13,13 @@ class RigolPort
     uint8_t address = 0, interfaceNumber = 0, in = 0, out = 0;
     bool removed = false, active = false, fault = false;
 
+    static bool check(esp_err_t result, const char *operation)
+    {
+        if (result == ESP_OK) return true;
+        Serial.printf("USB %s failed: %s\n", operation, esp_err_to_name(result));
+        return false;
+    }
+
     static void event(const usb_host_client_event_msg_t *msg, void *arg)
     {
         auto &port = *static_cast<RigolPort *>(arg);
@@ -47,19 +54,26 @@ class RigolPort
 
     void openDevice(uint8_t addr)
     {
-        if (usb_host_device_open(client, addr, &device) != ESP_OK) return;
+        if (!check(usb_host_device_open(client, addr, &device), "open")) return;
         const usb_device_desc_t *desc = nullptr;
         const usb_config_desc_t *config = nullptr;
-        if (usb_host_get_device_descriptor(device, &desc) == ESP_OK &&
-            desc->idVendor == 0x1ab1 && desc->idProduct == 0x0517 &&
-            usb_host_get_active_config_descriptor(device, &config) == ESP_OK &&
-            findInterface(config) && usb_host_interface_claim(client, device, interfaceNumber, 0) == ESP_OK)
+        if (check(usb_host_get_device_descriptor(device, &desc), "device descriptor"))
         {
-            fault = false;
-            Serial.printf("Rigol USBTMC ready, IN %02x OUT %02x\n", in, out);
-            return;
+            Serial.printf("USB address %u, VID:PID %04x:%04x\n", addr, desc->idVendor, desc->idProduct);
+            if (desc->idVendor != 0x1ab1 || desc->idProduct != 0x0517)
+                Serial.println("Unsupported device. Expected Rigol 1ab1:0517 in Computer mode.");
+            else if (check(usb_host_get_active_config_descriptor(device, &config), "configuration"))
+            {
+                if (!findInterface(config))
+                    Serial.println("No USBTMC bulk interface. Set Rigol USB Device to Computer.");
+                else if (check(usb_host_interface_claim(client, device, interfaceNumber, 0), "interface claim"))
+                {
+                    fault = false;
+                    report();
+                    return;
+                }
+            }
         }
-        Serial.println("Expected Rigol 1ab1:0517 with USB Device set to Computer");
         usb_host_device_close(client, device);
         device = nullptr;
     }
@@ -75,7 +89,7 @@ class RigolPort
         {
             static_cast<RigolPort *>(t->context)->active = false;
         };
-        if (usb_host_transfer_submit(transfer) != ESP_OK) return -1;
+        if (!check(usb_host_transfer_submit(transfer), "transfer submission")) return -1;
         active = true;
         const uint32_t start = millis();
         while (active)
@@ -84,6 +98,7 @@ class RigolPort
             if (!active) break;
             if (removed || millis() - start > 4000)
             {
+                Serial.printf("USB endpoint %02x: %s\n", endpoint, removed ? "unplugged" : "transfer timeout");
                 // Keep the transfer allocated until its callback returns.
                 usb_host_endpoint_halt(device, endpoint);
                 usb_host_endpoint_flush(device, endpoint);
@@ -91,7 +106,11 @@ class RigolPort
                 return -1;
             }
         }
-        if (removed || transfer->status != USB_TRANSFER_STATUS_COMPLETED) return -1;
+        if (removed || transfer->status != USB_TRANSFER_STATUS_COMPLETED)
+        {
+            Serial.printf("USB endpoint %02x transfer status %d\n", endpoint, int(transfer->status));
+            return -1;
+        }
         return transfer->actual_num_bytes;
     }
 
@@ -100,13 +119,13 @@ public:
     {
         usb_host_config_t config = {};
         config.intr_flags = ESP_INTR_FLAG_LEVEL1;
-        if (usb_host_install(&config) != ESP_OK) return false;
+        if (!check(usb_host_install(&config), "host installation")) return false;
         usb_host_client_config_t options = {};
         options.max_num_event_msg = 5;
         options.async.client_event_callback = event;
         options.async.callback_arg = this;
-        if (usb_host_client_register(&options, &client) != ESP_OK ||
-            usb_host_transfer_alloc(4096, 0, &transfer) != ESP_OK) return false;
+        if (!check(usb_host_client_register(&options, &client), "client registration") ||
+            !check(usb_host_transfer_alloc(4096, 0, &transfer), "transfer allocation")) return false;
         return xTaskCreate([](void *)
         {
             for (;;)
@@ -135,6 +154,15 @@ public:
             address = 0;
             openDevice(addr);
         }
+    }
+
+    void report() const
+    {
+        if (!device || removed)
+            Serial.println("USB host active. No Rigol claimed. Check native USB data, host VBUS and Computer mode.");
+        else if (fault) Serial.println("USB fault. Unplug and reconnect the scope USB cable.");
+        else if (active) Serial.println("USB transfer active.");
+        else Serial.printf("Rigol USBTMC ready, interface %u, IN %02x OUT %02x\n", interfaceNumber, in, out);
     }
 
     bool ready() const { return device && !removed && !active && !fault; }
