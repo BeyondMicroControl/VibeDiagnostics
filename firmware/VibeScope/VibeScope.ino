@@ -18,7 +18,7 @@
 #include <esp32-hal-rgb-led.h>
 
 #ifndef VIBE_RGB_PIN
-#define VIBE_RGB_PIN 38  // DevKitC-1 v1.1. Use 48 for the original board.
+#define VIBE_RGB_PIN 48  // DevKitC-1 v1.1. Use 48 for the original board.
 #endif
 
 static SerialWifi serialWifi;
