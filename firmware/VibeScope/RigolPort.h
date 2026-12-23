@@ -182,6 +182,20 @@ public:
                       esp_get_idf_version(), int(esp_log_level_get("ENUM")));
         usb_host_config_t config = {};
         config.intr_flags = ESP_INTR_FLAG_LEVEL1;
+#if CONFIG_USB_HOST_ENABLE_ENUM_FILTER_CALLBACK
+        // IDF 5.5.5 select_active_configuration() cancels enumeration if
+        // filtering is enabled and no callback explicitly allows the device.
+        // Keep IDF's default configuration 1. openDevice validates VID/PID
+        // and USBTMC endpoints before we claim any interface.
+        config.enum_filter_cb = [](const usb_device_desc_t *, uint8_t *configuration) -> bool
+        {
+            *configuration = 1;
+            return true;
+        };
+        Serial.println("USB enumeration filter active, allowing configuration 1.");
+#else
+        Serial.println("USB enumeration filter disabled in SDK.");
+#endif
         if (!check(usb_host_install(&config), "host installation")) return false;
         usb_host_client_config_t options = {};
         options.max_num_event_msg = 5;
