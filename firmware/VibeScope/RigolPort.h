@@ -19,7 +19,8 @@ class RigolPort
 
     std::atomic<unsigned> daemonEvents{0};
     std::atomic<esp_err_t> daemonError{ESP_OK};
-    unsigned enumerations = 0;
+    std::atomic<unsigned> daemonTimeouts{0};
+    unsigned newDeviceEvents = 0;
     esp_err_t clientError = ESP_OK;
 
 #if CONFIG_IDF_TARGET_ESP32S3
@@ -54,7 +55,12 @@ class RigolPort
     static void event(const usb_host_client_event_msg_t *msg, void *arg)
     {
         auto &port = *static_cast<RigolPort *>(arg);
-        if (msg->event == USB_HOST_CLIENT_EVENT_NEW_DEV) port.address = msg->new_dev.address;
+        if (msg->event == USB_HOST_CLIENT_EVENT_NEW_DEV)
+        {
+            ++port.newDeviceEvents;
+            // A manual scan may have opened this device before callback delivery.
+            if (!port.device || port.removed) port.address = msg->new_dev.address;
+        }
         if (msg->event == USB_HOST_CLIENT_EVENT_DEV_GONE && msg->dev_gone.dev_hdl == port.device)
             port.removed = true;
     }
@@ -100,7 +106,7 @@ class RigolPort
                 else if (check(usb_host_interface_claim(client, device, interfaceNumber, 0), "interface claim"))
                 {
                     fault = false;
-                    report();
+                    printClaim();
                     return;
                 }
             }
@@ -164,9 +170,10 @@ public:
             for (;;)
             {
                 uint32_t flags;
-                const auto result = usb_host_lib_handle_events(portMAX_DELAY, &flags);
+                const auto result = usb_host_lib_handle_events(pdMS_TO_TICKS(1000), &flags);
                 if (result == ESP_OK) ++port.daemonEvents;
-                else if (result != ESP_ERR_TIMEOUT)
+                else if (result == ESP_ERR_TIMEOUT) ++port.daemonTimeouts;
+                else
                 {
                     if (port.daemonError.exchange(result) != result) check(result, "daemon events");
                     vTaskDelay(pdMS_TO_TICKS(100));
@@ -200,23 +207,47 @@ public:
         {
             const uint8_t addr = address;
             address = 0;
-            ++enumerations;
             Serial.printf("USB enumerated address %u\n", addr);
             openDevice(addr);
         }
     }
 
-    void report() const
+    void report()
     {
 #if CONFIG_IDF_TARGET_ESP32S3
         printPort(USB0.hprt);
 #endif
         usb_host_lib_info_t info = {};
         if (check(usb_host_lib_info(&info), "library status"))
-            Serial.printf("USB devices=%d clients=%d enumerations=%u daemonEvents=%u\n",
-                          info.num_devices, info.num_clients, enumerations, daemonEvents.load());
+            Serial.printf("USB devices=%d clients=%d newDeviceEvents=%u daemonEvents=%u idleTimeouts=%u\n",
+                          info.num_devices, info.num_clients, newDeviceEvents, daemonEvents.load(), daemonTimeouts.load());
         check(daemonError.load(), "last daemon event");
         check(clientError, "last client event");
+        // A device object may exist while enumeration is still in progress.
+        // This direct-connection bridge supports one attached instrument.
+        uint8_t addr = 0;
+        int count = 0;
+        if (check(usb_host_device_addr_list_fill(1, &addr, &count), "address list"))
+        {
+            if (!count || !addr)
+                Serial.println("USB no configured address available.");
+            else
+            {
+                Serial.printf("USB configured address=%u\n", addr);
+                if (!device && !active && !removed && !address)
+                {
+                    Serial.println("USB scanning configured device.");
+                    openDevice(addr);
+                    if (device) return; // openDevice already printed the claim.
+                }
+            }
+        }
+        printClaim();
+    }
+
+private:
+    void printClaim() const
+    {
         if (!device || removed)
             Serial.println("USB host active. No Rigol claimed.");
         else if (fault) Serial.println("USB fault. Unplug and reconnect the scope USB cable.");
@@ -224,6 +255,7 @@ public:
         else Serial.printf("Rigol USBTMC ready, interface %u, IN %02x OUT %02x\n", interfaceNumber, in, out);
     }
 
+public:
     bool ready() const { return device && !removed && !active && !fault; }
     void invalidate() { fault = true; }
     uint8_t *buffer() { return transfer->data_buffer; }
