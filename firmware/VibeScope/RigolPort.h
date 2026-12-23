@@ -3,6 +3,8 @@
 #include <Arduino.h>
 #include "usb/usb_host.h"
 #include <atomic>
+#include "esp_log.h"
+#include "esp_system.h"
 #if CONFIG_IDF_TARGET_ESP32S3
 #include "soc/usb_struct.h"
 #endif
@@ -32,6 +34,26 @@ class RigolPort
                       unsigned(state & 1), unsigned((state >> 2) & 1),
                       unsigned((state >> 8) & 1), unsigned((state >> 12) & 1), unsigned(state));
     }
+    // S3 DWC host channels 0..7, eight 32-bit words each. Read only.
+    // HCCHAR can retain an old target after the channel becomes idle.
+    static void reportControlChannels()
+    {
+        bool found = false;
+        for (unsigned ch = 0; ch < 8; ++ch)
+        {
+            const unsigned base = ch * 8;
+            const uint32_t hc = USB0.host_chan_regs[base]; // HCCHAR
+            const unsigned mps = hc & 0x7ff;
+            if (!mps || ((hc >> 11) & 15) || ((hc >> 18) & 3)) continue;
+            const unsigned intr = USB0.host_chan_regs[base + 2]; // HCINT
+            found = true;
+            Serial.printf("USB EP0 ch=%u enabled=%u target=%u dir=%s mps=%u HCINT=0x%08x\n",
+                          ch, unsigned(hc >> 31), unsigned((hc >> 22) & 127),
+                          (hc & (1u << 15)) ? "IN" : "OUT", mps, intr);
+        }
+        if (!found) Serial.println("USB no EP0 channel visible.");
+    }
+
     uint32_t previousPort = UINT32_MAX;
 #endif
 
@@ -154,6 +176,10 @@ class RigolPort
 public:
     bool begin()
     {
+        // Enable only enumeration stage messages, never verbose descriptor dumps.
+        esp_log_level_set("ENUM", ESP_LOG_DEBUG);
+        Serial.printf("USB IDF %s, ENUM log level=%d (debug=4)\n",
+                      esp_get_idf_version(), int(esp_log_level_get("ENUM")));
         usb_host_config_t config = {};
         config.intr_flags = ESP_INTR_FLAG_LEVEL1;
         if (!check(usb_host_install(&config), "host installation")) return false;
@@ -230,7 +256,12 @@ public:
         if (check(usb_host_device_addr_list_fill(1, &addr, &count), "address list"))
         {
             if (!count || !addr)
+            {
                 Serial.println("USB no configured address available.");
+#if CONFIG_IDF_TARGET_ESP32S3
+                if (USB0.hprt & 1) reportControlChannels();
+#endif
+            }
             else
             {
                 Serial.printf("USB configured address=%u\n", addr);
