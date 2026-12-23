@@ -2,6 +2,10 @@
 
 #include <Arduino.h>
 #include "usb/usb_host.h"
+#include <atomic>
+#if CONFIG_IDF_TARGET_ESP32S3
+#include "soc/usb_struct.h"
+#endif
 
 // All client callbacks run inside usb_host_client_handle_events on the Arduino
 // loop task. Only the IDF library's enumeration daemon needs a separate task.
@@ -12,6 +16,33 @@ class RigolPort
     usb_transfer_t *transfer = nullptr;
     uint8_t address = 0, interfaceNumber = 0, in = 0, out = 0;
     bool removed = false, active = false, fault = false;
+
+    std::atomic<unsigned> daemonEvents{0};
+    std::atomic<esp_err_t> daemonError{ESP_OK};
+    unsigned enumerations = 0;
+    esp_err_t clientError = ESP_OK;
+
+#if CONFIG_IDF_TARGET_ESP32S3
+    // Read only. Writing HPRT can acknowledge interrupts or disable the port.
+    // These are controller states, not VBUS measurements.
+    static void printPort(uint32_t state)
+    {
+        Serial.printf("USB port connected=%u enabled=%u reset=%u powerBit=%u HPRT=0x%08x\n",
+                      unsigned(state & 1), unsigned((state >> 2) & 1),
+                      unsigned((state >> 8) & 1), unsigned((state >> 12) & 1), unsigned(state));
+    }
+    uint32_t previousPort = UINT32_MAX;
+#endif
+
+    void handleClient(TickType_t wait)
+    {
+        const auto result = usb_host_client_handle_events(client, wait);
+        if (result != ESP_OK && result != ESP_ERR_TIMEOUT && result != clientError)
+        {
+            clientError = result;
+            check(result, "client events");
+        }
+    }
 
     static bool check(esp_err_t result, const char *operation)
     {
@@ -94,7 +125,7 @@ class RigolPort
         const uint32_t start = millis();
         while (active)
         {
-            usb_host_client_handle_events(client, pdMS_TO_TICKS(5));
+            handleClient(pdMS_TO_TICKS(5));
             if (!active) break;
             if (removed || millis() - start > 4000)
             {
@@ -126,19 +157,36 @@ public:
         options.async.callback_arg = this;
         if (!check(usb_host_client_register(&options, &client), "client registration") ||
             !check(usb_host_transfer_alloc(4096, 0, &transfer), "transfer allocation")) return false;
-        return xTaskCreate([](void *)
+        Serial.printf("USB host installed, client registered, CPU %u MHz\n", unsigned(getCpuFrequencyMhz()));
+        return xTaskCreate([](void *arg)
         {
+            auto &port = *static_cast<RigolPort *>(arg);
             for (;;)
             {
                 uint32_t flags;
-                usb_host_lib_handle_events(portMAX_DELAY, &flags);
+                const auto result = usb_host_lib_handle_events(portMAX_DELAY, &flags);
+                if (result == ESP_OK) ++port.daemonEvents;
+                else if (result != ESP_ERR_TIMEOUT)
+                {
+                    if (port.daemonError.exchange(result) != result) check(result, "daemon events");
+                    vTaskDelay(pdMS_TO_TICKS(100));
+                }
             }
-        }, "usb-host", 4096, nullptr, 5, nullptr) == pdPASS;
+        }, "usb-host", 4096, this, 5, nullptr) == pdPASS;
     }
 
     void poll()
     {
-        usb_host_client_handle_events(client, 0);
+#if CONFIG_IDF_TARGET_ESP32S3
+        const uint32_t state = USB0.hprt;
+        // Log stable connection/enable changes only. Ignore frame and line activity.
+        if ((state ^ previousPort) & 0x5)
+        {
+            previousPort = state;
+            printPort(state);
+        }
+#endif
+        handleClient(0);
         if (removed && !active)
         {
             usb_host_interface_release(client, device, interfaceNumber);
@@ -152,14 +200,25 @@ public:
         {
             const uint8_t addr = address;
             address = 0;
+            ++enumerations;
+            Serial.printf("USB enumerated address %u\n", addr);
             openDevice(addr);
         }
     }
 
     void report() const
     {
+#if CONFIG_IDF_TARGET_ESP32S3
+        printPort(USB0.hprt);
+#endif
+        usb_host_lib_info_t info = {};
+        if (check(usb_host_lib_info(&info), "library status"))
+            Serial.printf("USB devices=%d clients=%d enumerations=%u daemonEvents=%u\n",
+                          info.num_devices, info.num_clients, enumerations, daemonEvents.load());
+        check(daemonError.load(), "last daemon event");
+        check(clientError, "last client event");
         if (!device || removed)
-            Serial.println("USB host active. No Rigol claimed. Check native USB data, host VBUS and Computer mode.");
+            Serial.println("USB host active. No Rigol claimed.");
         else if (fault) Serial.println("USB fault. Unplug and reconnect the scope USB cable.");
         else if (active) Serial.println("USB transfer active.");
         else Serial.printf("Rigol USBTMC ready, interface %u, IN %02x OUT %02x\n", interfaceNumber, in, out);
