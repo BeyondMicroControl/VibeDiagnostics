@@ -15,6 +15,25 @@ The RGB LED stays red until the ESP32 has a router connection and IP address, or
 
 The default is GPIO38 for [DevKitC-1 v1.1](https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32s3/esp32-s3-devkitc-1/user_guide_v1.1.html). For the original board put `#define VIBE_RGB_PIN 48` in BenchConfig.h before uploading. The separate power LED stays on.
 
+## Optional 96 × 16 OLED
+
+An SSD1306-based, four-pin I²C 96 × 16 OLED can show the bridge's network information without a serial monitor. Power off before wiring and check the labels: pin order varies between modules.
+
+| OLED | ESP32-S3 DevKitC-1 |
+| --- | --- |
+| VCC | 3.3 V |
+| GND | GND |
+| SDA | GPIO8 |
+| SCL | GPIO9 |
+
+Use a 3.3 V supply and 3.3 V I²C pull-ups. GPIO19 and GPIO20 are reserved for native USB host. Check that the selected pins are free on your particular board and attachments.
+
+Install **U8g2 by oliver** using Arduino Library Manager, and add `#define VIBE_OLED_ENABLE 1` to `firmware/VibeScope/BenchConfig.h` (create the local file if needed). The feature is off by default, so the library is not needed for existing builds. Optional settings in the same file are `VIBE_OLED_SDA`, `VIBE_OLED_SCL`, and the **7-bit** `VIBE_OLED_ADDRESS` (default `0x3c`). Restart after uploading. If no display responds at the chosen address, the bridge continues without it and serial output remains available.
+
+The display cycles every five seconds between the numeric IP address (WebSocket port 81) and the eight-digit Rigol pairing code. In access-point mode a third screen shows the newly generated 16-character Wi-Fi password; join SSID `VibeScope-S3`. In router mode it shows `Connecting...` until an IP is assigned and updates after a network change. The router's saved passphrase is never displayed. Screen changes may pause during a blocking instrument transfer. The code and AP password are visible to anyone near the display; use it in a trusted location.
+
+This uses the U8g2 SSD1306 96×16 ER profile. Generic modules may use a different controller or panel mapping; an I²C address response alone does not establish compatibility. Verify the display, its full text and orientation on your actual module; use Serial Monitor as a fallback.
+
 ## Choose the Wi-Fi mode
 
 The board starts as an access point when it has no saved router credentials. No network name or passphrase belongs in the source files. Remove old Wi-Fi definitions from any local BenchConfig.h before uploading. The optional BenchConfig.h can set VIBE_RIGOL_CODE and VIBE_RGB_PIN.
@@ -107,3 +126,4 @@ The firmware appends LF to physical commands. It validates USBTMC tags and decla
 Run `node --test tests/websocket-scpi.test.js` and `g++ -std=c++17 tests/esp32-scope.cpp -o /tmp/vibe-scope-test && /tmp/vibe-scope-test` from the repository root. These exercise the transport and C++ protocol logic without hardware. The Arduino build, Safari file access, physical USB enumeration and transfer timing require a bench check.
 
 References include the [Espressif board guide](https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32s3/esp32-s3-devkitc-1/user_guide_v1.1.html), [ESP-IDF USB Host Library](https://docs.espressif.com/projects/esp-idf/en/v5.5/esp32s3/api-reference/peripherals/usb_host.html) and [Rigol programming guide](https://www.rigol.com/dam/global/downloads/brochures/en/program-guide/oscilloscopes/DS1000ZE_ProgrammingGuide_EN.pdf).
+
