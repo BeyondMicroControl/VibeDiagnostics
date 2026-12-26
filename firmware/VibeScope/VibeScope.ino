@@ -15,6 +15,7 @@
 #include <ESPmDNS.h>
 #include "SerialWifi.h"
 #include "WifiIndicator.h"
+#include "StatusDisplay.h"
 #include <esp32-hal-rgb-led.h>
 
 #ifndef VIBE_RGB_PIN
@@ -22,6 +23,7 @@
 #endif
 
 static SerialWifi serialWifi;
+static StatusDisplay statusDisplay;
 static bool stationMode = false;
 static IPAddress boundIP;
 static uint32_t lastReport;
@@ -259,6 +261,7 @@ void setup()
     snprintf(code, sizeof(code), "%08lu", (unsigned long)(esp_random() % 100000000));
 #endif
 
+    statusDisplay.begin(!stationMode, code);
     if (xTaskCreate(wifiIndicatorTask, "wifi-led", 3072, nullptr, 2, nullptr) != pdPASS)
         Serial.println("Could not start Wi-Fi indicator");
     if (stationMode) return;
@@ -273,12 +276,17 @@ void setup()
             delay(10);
         }
     }
+    statusDisplay.setPassword(password);
     Serial.printf("Wi-Fi: VibeScope-S3   Password: %s\n", password);
     startServer(WiFi.softAPIP());
 }
 
 void loop()
 {
+    const IPAddress displayIP = stationMode ?
+        (WiFi.status() == WL_CONNECTED ? WiFi.localIP() : IPAddress()) : WiFi.softAPIP();
+    const String displayAddress = displayIP == IPAddress() ? "" : displayIP.toString();
+    statusDisplay.update(displayAddress.c_str(), millis());
     if (hostStarted) port.poll();
     serialWifi.poll();
     if (stationMode && !stationReady())
@@ -294,3 +302,4 @@ void loop()
     server.loop();
     delay(1);
 }
+
